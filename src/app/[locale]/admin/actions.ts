@@ -1,9 +1,11 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { z } from "zod";
 import { isLocale, type Locale } from "@/i18n/config";
+import { clientAddress } from "@/lib/rate-limit";
 import { zonedToInstant } from "@/lib/time";
 import {
   bookingRulesSchema,
@@ -25,6 +27,9 @@ import {
   updateBookingRules,
   updateService,
 } from "@/server/catalog";
+import { env } from "@/server/env";
+import { check, consume, limits } from "@/server/limits";
+import { log } from "@/server/log";
 import { endSession, getSession, startSession } from "@/server/session";
 
 /*
@@ -66,8 +71,25 @@ export async function signIn(localeParam: string, _prev: FormState, form: FormDa
   const parsed = loginSchema.safeParse({ email: text(form, "email"), password: text(form, "password") });
   if (!parsed.success) return { error: "badCredentials" };
 
-  const who = await authenticate(parsed.data.email, parsed.data.password);
-  if (!who) return { error: "badCredentials" };
+  // Only failures count, so a busy front desk signing in all day is never
+  // locked out. The same answer for known and unknown emails keeps this
+  // from revealing which accounts exist.
+  const { email, password } = parsed.data;
+  const address = clientAddress((await headers()).get("x-forwarded-for"), env().PROXY_HOPS);
+  const verdicts = await Promise.all([
+    check(limits.signInFailuresPerAddress, address),
+    check(limits.signInFailuresPerEmail, email),
+  ]);
+  if (verdicts.some((v) => !v.allowed)) {
+    log.warn("sign-in rate limited");
+    return { error: "tooManyAttempts" };
+  }
+
+  const who = await authenticate(email, password);
+  if (!who) {
+    await Promise.all([consume(limits.signInFailuresPerAddress, address), consume(limits.signInFailuresPerEmail, email)]);
+    return { error: "badCredentials" };
+  }
 
   await startSession(who.id);
   redirect(`/${locale}/admin`);

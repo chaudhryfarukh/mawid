@@ -1,6 +1,6 @@
 import "server-only";
 import { createHmac } from "node:crypto";
-import { lt, sql } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 import { fixedWindow } from "@/lib/rate-limit";
 import { db } from "./db";
 import { env } from "./env";
@@ -24,6 +24,10 @@ export const limits = {
   bookingPerAddress: { name: "book:addr", max: 10, windowSeconds: 10 * 60 },
   /** Bookings for one phone number, so rotating addresses can't fill a diary in one name. */
   bookingPerPhone: { name: "book:phone", max: 5, windowSeconds: 60 * 60 },
+  /** Failed staff sign-ins from one address. */
+  signInFailuresPerAddress: { name: "login:addr", max: 30, windowSeconds: 15 * 60 },
+  /** Failed sign-ins for one email, wherever they come from. */
+  signInFailuresPerEmail: { name: "login:email", max: 10, windowSeconds: 15 * 60 },
 } satisfies Record<string, Limit>;
 
 export interface Verdict {
@@ -46,6 +50,16 @@ export async function consume(limit: Limit, key: string, now = new Date()): Prom
   // The first hit of a window is rare enough to pay for cleanup.
   if (row!.hits === 1) await sweep(now);
   return { allowed: row!.hits <= limit.max, retryAfterSeconds: window.resetsIn };
+}
+
+/** Whether `key` still has room under the limit, without counting this request. */
+export async function check(limit: Limit, key: string, now = new Date()): Promise<Verdict> {
+  const window = fixedWindow(now, limit.windowSeconds);
+  const [row] = await db()
+    .select({ hits: rateLimits.hits })
+    .from(rateLimits)
+    .where(and(eq(rateLimits.bucket, bucketOf(limit, key)), eq(rateLimits.windowStart, window.start)));
+  return { allowed: (row?.hits ?? 0) < limit.max, retryAfterSeconds: window.resetsIn };
 }
 
 const KEEP_MS = 24 * 60 * 60 * 1000;

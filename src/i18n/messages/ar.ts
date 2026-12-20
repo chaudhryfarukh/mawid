@@ -114,6 +114,7 @@ export const ar: Messages = {
     signIn: "دخول",
     signingIn: "جارٍ الدخول…",
     badCredentials: "البريد الإلكتروني وكلمة المرور لا يطابقان أي حساب.",
+    tooManyAttempts: "محاولات دخول فاشلة كثيرة. انتظر ١٥ دقيقة ثم حاول مرة أخرى.",
     navLabel: "إدارة العيادة",
     schedule: "الجدول",
     services: "الخدمات",

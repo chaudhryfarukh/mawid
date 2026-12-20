@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb, db } from "@/server/db";
-import { consume, type Limit } from "@/server/limits";
+import { check, consume, type Limit } from "@/server/limits";
 import { rateLimits } from "@/server/schema";
 import { resetDb } from "./fixtures";
 
@@ -49,5 +49,16 @@ describe("consume", () => {
     await consume(limit, "203.0.113.7", NOW);
     const [{ count }] = (await db().execute(sql`select count(*)::int as count from rate_limits`)).rows as [{ count: number }];
     expect(count).toBe(1);
+  });
+});
+
+describe("check", () => {
+  it("reports the state without counting", async () => {
+    for (let i = 0; i < 5; i++) expect((await check(limit, "nada@clinic.example", NOW)).allowed).toBe(true);
+    await consume(limit, "nada@clinic.example", NOW);
+    await consume(limit, "nada@clinic.example", NOW);
+    expect((await check(limit, "nada@clinic.example", NOW)).allowed).toBe(true);
+    await consume(limit, "nada@clinic.example", NOW);
+    expect((await check(limit, "nada@clinic.example", NOW)).allowed).toBe(false);
   });
 });

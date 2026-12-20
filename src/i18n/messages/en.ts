@@ -106,6 +106,7 @@ export const en = {
     signIn: "Sign in",
     signingIn: "Signing in…",
     badCredentials: "That email and password don't match an account.",
+    tooManyAttempts: "Too many failed sign-ins. Wait 15 minutes and try again.",
     navLabel: "Clinic admin",
     schedule: "Schedule",
     services: "Services",

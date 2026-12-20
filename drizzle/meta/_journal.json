@@ -36,6 +36,13 @@
       "when": 1797778074379,
       "tag": "0004_appointment_revision",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797778254564,
+      "tag": "0005_attendance",
+      "breakpoints": true
     }
   ]
 }

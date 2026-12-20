@@ -337,13 +337,15 @@ async function seedClinic(spec: ClinicSpec, passwordHash: string, now: Date, ran
           );
           // A few patients cancel, some time between booking and the visit.
           const cancelled = random() < 0.06;
+          // Earlier days have been marked up by the front desk; today's are still open.
+          const attendance = offset < 0 ? (random() < 0.07 ? "no_show" : "completed") : "booked";
           const cancelledAt = new Date(createdAt.getTime() + random() * (Math.min(start.getTime(), now.getTime()) - createdAt.getTime()));
           rows.push({
             clinicId,
             practitionerId,
             serviceId: service.id,
             reference: newReference(),
-            status: cancelled ? "cancelled" : "booked",
+            status: cancelled ? "cancelled" : attendance,
             cancelledAt: cancelled ? cancelledAt : null,
             startsAt: start,
             endsAt,

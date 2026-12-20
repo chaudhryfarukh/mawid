@@ -1,15 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Alert, dangerButtonClass } from "@/components/form";
+import { Alert, dangerButtonClass, secondaryButtonClass } from "@/components/form";
 import { ChevronBack } from "@/components/icons";
 import { SubmitButton } from "@/components/submit-button";
 import { formatDateTime, formatMinutes, formatPrice } from "@/i18n/format";
 import { formatPhone } from "@/lib/phone";
 import { localeAndMessages } from "@/i18n/server";
 import { instantToCivil } from "@/lib/time";
-import { findAppointment } from "@/server/booking";
+import { findAppointment, type Attendance } from "@/server/booking";
 import { requireSession } from "@/server/session";
-import { cancelAsStaff } from "../../../actions";
+import { cancelAsStaff, markAttendance } from "../../../actions";
+import { StatusBadge } from "../../status-badge";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -25,6 +26,12 @@ export default async function AppointmentAdminPage({ params }: PageProps<"/[loca
   const cancelled = a.status === "cancelled";
   const day = instantToCivil(a.startsAt, clinic.timeZone).date;
   const t = m.appointmentAdmin;
+  const started = a.startsAt <= new Date();
+  const attendance: { status: Attendance; label: string }[] = [
+    { status: "completed" as const, label: t.markCompleted },
+    { status: "no_show" as const, label: t.markNoShow },
+    { status: "booked" as const, label: t.undoAttendance },
+  ].filter((o) => o.status !== a.status);
 
   const rows: [string, React.ReactNode][] = [
     [m.appointment.when, formatDateTime(a.startsAt, locale, clinic.timeZone)],
@@ -36,7 +43,7 @@ export default async function AppointmentAdminPage({ params }: PageProps<"/[loca
     [t.patient, a.patientName],
     [t.phone, <a key="phone" href={`tel:${a.patientPhone}`} className="ltr-value text-brand-800 underline-offset-4 hover:underline">{formatPhone(a.patientPhone)}</a>],
     [t.email, a.patientEmail ? <span key="email" className="ltr-value">{a.patientEmail}</span> : "—"],
-    [t.status, cancelled ? t.cancelled : t.booked],
+    [t.status, <StatusBadge key="status" status={a.status} label={m.status[a.status]} />],
     [t.bookedAt, formatDateTime(a.createdAt, locale, clinic.timeZone)],
   ];
 
@@ -61,7 +68,22 @@ export default async function AppointmentAdminPage({ params }: PageProps<"/[loca
         ))}
       </dl>
 
-      {!cancelled && (
+      {!cancelled && started && (
+        <section aria-labelledby="attendance" className="space-y-3">
+          <h2 id="attendance" className="font-semibold">
+            {t.attendance}
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {attendance.map((o) => (
+              <form key={o.status} action={markAttendance.bind(null, locale, a.id, o.status)}>
+                <SubmitButton label={o.label} pendingLabel={m.common.saving} className={secondaryButtonClass} />
+              </form>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {a.status === "booked" && (
         <form action={cancelAsStaff.bind(null, locale, a.id)}>
           <SubmitButton label={t.cancel} pendingLabel={m.appointment.cancelling} className={dangerButtonClass} />
         </form>

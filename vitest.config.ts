@@ -1,5 +1,6 @@
 import path from "node:path";
 import { defineConfig } from "vitest/config";
+import { testDatabaseUrl } from "./tests/integration/database-url.ts";
 
 export default defineConfig({
   resolve: {
@@ -26,6 +27,11 @@ export default defineConfig({
           include: ["tests/integration/**/*.test.ts"],
           globalSetup: ["tests/integration/global-setup.ts"],
           fileParallelism: false,
+          env: {
+            DATABASE_URL: testDatabaseUrl,
+            APP_SECRET: "integration-test-secret-at-least-32-chars",
+            LOG_LEVEL: "warn",
+          },
           testTimeout: 20_000,
           hookTimeout: 30_000,
         },

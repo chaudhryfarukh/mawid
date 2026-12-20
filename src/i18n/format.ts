@@ -90,3 +90,13 @@ export function plural(forms: PluralForms, count: number, locale: Locale): strin
 export function fill(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match));
 }
+
+type WeekInfo = { firstDay: number };
+
+/** First day of the week in a country per CLDR, as 0 = Sunday ... 6 = Saturday. */
+export function firstDayOfWeek(country: string): number {
+  // Engines expose either the older `weekInfo` getter or the newer `getWeekInfo()`.
+  const locale = new Intl.Locale(`und-${country}`) as Intl.Locale & { weekInfo?: WeekInfo; getWeekInfo?: () => WeekInfo };
+  const info = locale.getWeekInfo?.() ?? locale.weekInfo;
+  return (info?.firstDay ?? 1) % 7;
+}

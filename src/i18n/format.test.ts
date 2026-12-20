@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { negotiateLocale } from "./config";
-import { dayParts, fill, formatDay, formatMinutes, formatTime, plural, weekdayName } from "./format";
+import { dayParts, fill, firstDayOfWeek, formatDay, formatMinutes, formatTime, plural, weekdayName } from "./format";
 import { ar } from "./messages/ar";
 import { en } from "./messages/en";
 
@@ -21,6 +21,12 @@ describe("formatting", () => {
 
   it("stays on the Gregorian calendar in Arabic", () => {
     expect(formatDay("2026-03-20", "ar")).toContain("مارس");
+  });
+
+  it("starts the week where the clinic's country does", () => {
+    expect(firstDayOfWeek("SA")).toBe(0);
+    expect(firstDayOfWeek("GB")).toBe(1);
+    expect(firstDayOfWeek("EG")).toBe(6);
   });
 
   it("names weekdays from Sunday", () => {

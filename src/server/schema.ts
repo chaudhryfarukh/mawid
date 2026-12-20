@@ -30,7 +30,11 @@ const timestamps = {
 };
 
 export const staffRole = pgEnum("staff_role", ["owner", "staff"]);
-export const appointmentStatus = pgEnum("appointment_status", ["booked", "cancelled"]);
+/**
+ * "completed" and "no_show" are recorded by staff once a visit has started.
+ * Every status except "cancelled" keeps holding the practitioner's time.
+ */
+export const appointmentStatus = pgEnum("appointment_status", ["booked", "cancelled", "completed", "no_show"]);
 
 export const clinics = pgTable(
   "clinics",
@@ -269,3 +273,4 @@ export type Service = typeof services.$inferSelect;
 export type Appointment = typeof appointments.$inferSelect;
 export type StaffMember = typeof staff.$inferSelect;
 export type StaffRole = (typeof staffRole.enumValues)[number];
+export type AppointmentStatus = (typeof appointmentStatus.enumValues)[number];

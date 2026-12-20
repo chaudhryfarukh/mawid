@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gt, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { availableSlots, isBookable, type BookingRules, type DayAvailability, type Interval } from "@/lib/availability";
 import { newReference } from "@/lib/reference";
 import { addDays, addMinutes, instantToCivil, zonedToInstant, type CivilDate } from "@/lib/time";
@@ -13,6 +13,7 @@ import {
   timeOff,
   workingHours,
   type Appointment,
+  type AppointmentStatus,
   type Clinic,
 } from "./schema";
 
@@ -77,7 +78,8 @@ async function practitionerCalendar(clinicId: string, practitionerId: string, fr
         and(
           eq(appointments.clinicId, clinicId),
           eq(appointments.practitionerId, practitionerId),
-          eq(appointments.status, "booked"),
+          // Same rule as the exclusion constraint: everything but a cancellation holds the time.
+          ne(appointments.status, "cancelled"),
           lt(appointments.startsAt, to),
           gt(appointments.heldUntil, from),
           movingId ? ne(appointments.id, movingId) : undefined,
@@ -382,4 +384,45 @@ export async function cancelAppointment(
     .limit(1);
   if (!existing) return "not_found";
   return existing.status === "cancelled" ? "already_cancelled" : "too_late";
+}
+
+export type Attendance = Extract<AppointmentStatus, "booked" | "completed" | "no_show">;
+export type AttendanceResult = "updated" | "not_found" | "not_started" | "cancelled";
+
+/**
+ * Records whether the patient came, once the appointment has started.
+ * "booked" undoes a mistaken mark. None of these change whether the time is
+ * held, so the exclusion constraint is not involved.
+ */
+export async function recordAttendance(
+  clinicId: string,
+  appointmentId: string,
+  status: Attendance,
+  now = new Date(),
+): Promise<AttendanceResult> {
+  const updated = await db()
+    .update(appointments)
+    .set({ status })
+    .where(
+      and(
+        eq(appointments.clinicId, clinicId),
+        eq(appointments.id, appointmentId),
+        ne(appointments.status, "cancelled"),
+        lte(appointments.startsAt, now),
+      ),
+    )
+    .returning({ reference: appointments.reference });
+
+  if (updated.length > 0) {
+    log.info("attendance recorded", { reference: updated[0]!.reference, status });
+    return "updated";
+  }
+
+  const [existing] = await db()
+    .select({ status: appointments.status })
+    .from(appointments)
+    .where(and(eq(appointments.clinicId, clinicId), eq(appointments.id, appointmentId)))
+    .limit(1);
+  if (!existing) return "not_found";
+  return existing.status === "cancelled" ? "cancelled" : "not_started";
 }

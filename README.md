@@ -62,7 +62,7 @@ Patients who leave an email address get a confirmation with an `.ics` calendar f
 | Larchmere Physiotherapy & Massage, Toronto (`/en/c/larchmere-physio`) | `owner@larchmere-physio.example` | owner |
 | | `frontdesk@larchmere-physio.example` | staff |
 
-Every staff member sees the calendar, can cancel appointments and records time off. Owners also manage services, practitioners, working hours and booking rules.
+Every staff member sees the calendar, can cancel appointments, marks visits completed or no-show once they start, and records time off. Owners also manage services, practitioners, working hours and booking rules.
 
 For a production build, run `npm run build && npm start`. That serves Next's standalone output with plain `node`. `docker compose up --build` builds the image, migrates, seeds and serves it on port 3000.
 
@@ -90,8 +90,9 @@ The tests that matter most:
 ## Design notes
 
 **The database decides who gets a slot.**
-- `appointments_no_overlap` is a GiST exclusion constraint on `(practitioner_id, tstzrange(starts_at, held_until, '[)'))` for booked rows.
+- `appointments_no_overlap` is a GiST exclusion constraint on `(practitioner_id, tstzrange(starts_at, held_until, '[)'))` for every row that is not cancelled.
 - The availability check before the insert only exists to give a good error ("taken" versus "not offered"). A `23P01` from the insert is the real answer.
+- Visits marked completed or no-show keep holding their time. The constraint first covered `status = 'booked'` only, which would have let a visit marked completed ten minutes in free the rest of its slot for a new booking. It now excludes only cancellations, and the availability engine uses the same rule.
 - The alternatives were `SELECT ... FOR UPDATE` on the practitioner row or serializable transactions. Both are correct only if every code path remembers to use them. The constraint also covers paths written later and hand-run SQL.
 
 **Rescheduling is one UPDATE.**

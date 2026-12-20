@@ -17,7 +17,7 @@ import {
   weeklyHoursSchema,
 } from "@/lib/validation";
 import { authenticate } from "@/server/auth";
-import { cancelAppointment } from "@/server/booking";
+import { cancelAppointment, recordAttendance, type Attendance } from "@/server/booking";
 import {
   addTimeOff,
   createService,
@@ -103,6 +103,12 @@ export async function signOut(localeParam: string): Promise<void> {
 export async function cancelAsStaff(localeParam: string, appointmentId: string): Promise<void> {
   const session = await staffSession(asLocale(localeParam));
   await cancelAppointment(session.clinic.id, appointmentId, "staff");
+  refresh();
+}
+
+export async function markAttendance(localeParam: string, appointmentId: string, status: Attendance): Promise<void> {
+  const session = await staffSession(asLocale(localeParam));
+  await recordAttendance(session.clinic.id, appointmentId, status);
   refresh();
 }
 

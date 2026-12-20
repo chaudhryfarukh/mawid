@@ -101,6 +101,12 @@ export function DayCalendar({
               {c.appointments.map((a) => {
                 // Two lines of text need roughly 35 minutes of height; shorter visits get one line.
                 const compact = minuteOf(a.end) - minuteOf(a.start) < 35;
+                const tone =
+                  a.status === "no_show"
+                    ? "border-amber-300 border-s-amber-500 bg-amber-50 hover:bg-amber-100"
+                    : a.status === "completed"
+                      ? "border-stone-300 border-s-stone-500 bg-stone-100 hover:bg-stone-200"
+                      : "border-brand-200 border-s-brand-600 bg-brand-50 hover:bg-brand-100";
                 return (
                   <li
                     key={a.id}
@@ -109,11 +115,12 @@ export function DayCalendar({
                   >
                     <Link
                       href={`/${locale}/admin/appointments/${a.id}`}
-                      className={`h-full overflow-hidden rounded-md border border-brand-200 border-s-4 border-s-brand-600 bg-brand-50 px-2 text-xs leading-snug hover:bg-brand-100 ${compact ? "flex items-center gap-1.5" : "block py-1"}`}
+                      className={`h-full overflow-hidden rounded-md border border-s-4 px-2 text-xs leading-snug ${tone} ${compact ? "flex items-center gap-1.5" : "block py-1"}`}
                     >
                       <span className="flex min-w-0 gap-1.5">
-                        <span className="shrink-0 font-semibold text-brand-900 tabular-nums">{formatTime(a.start, locale, timeZone)}</span>
-                        <span className="truncate font-medium">{a.patientName}</span>
+                        <span className="shrink-0 font-semibold text-ink tabular-nums">{formatTime(a.start, locale, timeZone)}</span>
+                        <span className={`truncate font-medium ${a.status === "no_show" ? "line-through" : ""}`}>{a.patientName}</span>
+                        {a.status !== "booked" && <span className="sr-only">({m.status[a.status]})</span>}
                       </span>
                       <span className={`truncate text-muted ${compact ? "min-w-0" : "block"}`}>{ar ? a.serviceAr : a.serviceEn}</span>
                     </Link>

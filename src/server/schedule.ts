@@ -4,13 +4,17 @@ import { addDays, weekdayOf, zonedToInstant, type CivilDate } from "@/lib/time";
 import { db } from "./db";
 import { appointments, practitioners, services, timeOff, workingHours, type Clinic } from "./schema";
 
-/** One clinic-local day for the staff calendar: who works when, and what is booked. */
+/**
+ * One clinic-local day for the staff calendar: who works when, and what is
+ * booked. `appointments` includes cancellations for the agenda's filter;
+ * the practitioner columns only show what still holds time.
+ */
 export async function daySchedule(clinic: Clinic, date: CivilDate) {
   const dayStart = zonedToInstant(date, "00:00", clinic.timeZone);
   const dayEnd = zonedToInstant(addDays(date, 1), "00:00", clinic.timeZone);
   const clinicId = clinic.id;
 
-  const [people, hours, off, booked] = await Promise.all([
+  const [people, hours, off, visits] = await Promise.all([
     db()
       .select({ id: practitioners.id, nameEn: practitioners.nameEn, nameAr: practitioners.nameAr, active: practitioners.active })
       .from(practitioners)
@@ -29,6 +33,7 @@ export async function daySchedule(clinic: Clinic, date: CivilDate) {
       .select({
         id: appointments.id,
         reference: appointments.reference,
+        status: appointments.status,
         practitionerId: appointments.practitionerId,
         start: appointments.startsAt,
         end: appointments.endsAt,
@@ -42,7 +47,6 @@ export async function daySchedule(clinic: Clinic, date: CivilDate) {
       .where(
         and(
           eq(appointments.clinicId, clinicId),
-          eq(appointments.status, "booked"),
           lt(appointments.startsAt, dayEnd),
           gt(appointments.endsAt, dayStart),
         ),
@@ -50,15 +54,16 @@ export async function daySchedule(clinic: Clinic, date: CivilDate) {
       .orderBy(asc(appointments.startsAt)),
   ]);
 
+  const held = visits.filter((a) => a.status !== "cancelled");
   const columns = people
     .map((p) => ({
       ...p,
       hours: hours.filter((h) => h.practitionerId === p.id).map((h) => ({ start: h.start.slice(0, 5), end: h.end.slice(0, 5) })),
       timeOff: off.filter((t) => t.practitionerId === p.id || t.practitionerId === null),
-      appointments: booked.filter((a) => a.practitionerId === p.id),
+      appointments: held.filter((a) => a.practitionerId === p.id),
     }))
     // Inactive practitioners only appear if they still have bookings that day.
     .filter((p) => p.active || p.appointments.length > 0);
 
-  return { date, dayStart, dayEnd, columns, appointments: booked };
+  return { date, dayStart, dayEnd, columns, practitioners: people, appointments: visits };
 }

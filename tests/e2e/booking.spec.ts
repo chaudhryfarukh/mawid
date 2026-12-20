@@ -28,7 +28,7 @@ test("a patient books a slot in the Arabic interface", async ({ page }) => {
 });
 
 test("staff sign in and see the new booking on the calendar", async ({ page }) => {
-  await signIn(page, "owner@nakheel.example");
+  await signIn(page, "owner@bustan-dental.example");
   await page.goto(`/en/admin?date=${booking.date}`);
 
   const row = page.getByRole("row", { name: new RegExp(booking.reference) });
@@ -57,16 +57,16 @@ test("a slot taken by someone else in the meantime is reported, not double booke
     await page.locator(`label:has(input[value="${slot}"])`).click();
   }
 
-  await fillPatient(first, "Patient One", "0501111111");
+  await fillPatient(first, "هيا البقمي", "0503318842");
   await first.getByRole("button", { name: "تأكيد الحجز" }).click();
   await expect(first.getByRole("heading", { name: "تم تأكيد موعدك" })).toBeVisible();
 
-  await fillPatient(second, "Patient Two", "0502222222");
+  await fillPatient(second, "راكان الحارثي", "0506624179");
   await second.getByRole("button", { name: "تأكيد الحجز" }).click();
   await expect(second.getByRole("alert").filter({ hasText: "حجز شخص آخر هذا الوقت" })).toBeVisible();
   // The list re-renders without the lost slot, and what the patient typed is kept.
   await expect(second.locator(`input[value="${slot}"]`)).toHaveCount(0);
-  await expect(second.getByLabel("الاسم الكامل")).toHaveValue("Patient Two");
+  await expect(second.getByLabel("الاسم الكامل")).toHaveValue("راكان الحارثي");
 
   await first.close();
   await second.close();
@@ -75,7 +75,7 @@ test("a slot taken by someone else in the meantime is reported, not double booke
 test("an invalid phone number is explained next to the field", async ({ page }) => {
   await openSaraConsultation(page);
   await page.locator("label:has(input[name=start])").first().click();
-  await fillPatient(page, "سلمان", "12345");
+  await fillPatient(page, "سلمان الفيفي", "12345");
   await page.getByRole("button", { name: "تأكيد الحجز" }).click();
   await expect(page.getByLabel("رقم الجوال")).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByText("أدخل رقم جوال صحيحًا")).toBeVisible();

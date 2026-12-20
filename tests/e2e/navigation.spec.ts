@@ -63,6 +63,14 @@ test("signing out ends the session", async ({ page }) => {
   await expect(page).toHaveURL(/\/en\/admin\/login$/);
 });
 
+test("an unknown path gets a 404 page that declares its languages", async ({ page }) => {
+  const response = await page.goto("/en/no-such-page");
+  expect(response?.status()).toBe(404);
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+  await expect(page.locator("section[lang=ar][dir=rtl]")).toContainText("الصفحة غير موجودة");
+});
+
 test("the health endpoint reports database reachability", async ({ request }) => {
   const res = await request.get("/api/health");
   expect(res.status()).toBe(200);

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { ChevronForward } from "@/components/icons";
 import { SiteHeader } from "@/components/site-header";
@@ -39,6 +40,8 @@ export default async function Home() {
 
 async function ClinicList() {
   const { locale, m } = await localeAndMessages();
+  // Read the database per request, never at build time.
+  await connection();
   const clinics = await listClinics();
   return (
     <ul className="grid gap-3 sm:grid-cols-2">

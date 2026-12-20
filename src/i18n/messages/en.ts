@@ -119,7 +119,7 @@ export const en = {
     calendarLabel: "Day calendar",
   },
   appointmentAdmin: {
-    title: "Appointment {reference}",
+    title: "Appointment",
     patient: "Patient",
     phone: "Phone",
     email: "Email",

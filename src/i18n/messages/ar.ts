@@ -134,7 +134,7 @@ export const ar: Messages = {
     calendarLabel: "تقويم اليوم",
   },
   appointmentAdmin: {
-    title: "الموعد {reference}",
+    title: "الموعد",
     patient: "المراجع",
     phone: "الجوال",
     email: "البريد الإلكتروني",

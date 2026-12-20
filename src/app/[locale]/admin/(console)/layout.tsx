@@ -32,7 +32,7 @@ async function AdminBar() {
   const { staff, clinic } = await requireSession(locale);
   const base = `/${locale}/admin`;
   const items = [
-    { href: base, label: m.admin.schedule, exact: true },
+    { href: base, label: m.admin.schedule, paths: [base, `${base}/week`] },
     { href: `${base}/time-off`, label: m.admin.timeOff },
     ...(staff.role === "owner"
       ? [

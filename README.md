@@ -62,7 +62,7 @@ Patients who leave an email address get a confirmation with an `.ics` calendar f
 | Larchmere Physiotherapy & Massage, Toronto (`/en/c/larchmere-physio`) | `owner@larchmere-physio.example` | owner |
 | | `frontdesk@larchmere-physio.example` | staff |
 
-Every staff member sees the calendar, can cancel appointments, marks visits completed or no-show once they start, and records time off. Owners also manage services, practitioners, working hours and booking rules.
+Every staff member sees the day calendar and a per-practitioner week view, can cancel appointments, marks visits completed or no-show once they start, and records time off. Owners also manage services, practitioners, working hours and booking rules.
 
 For a production build, run `npm run build && npm start`. That serves Next's standalone output with plain `node`. `docker compose up --build` builds the image, migrates, seeds and serves it on port 3000.
 

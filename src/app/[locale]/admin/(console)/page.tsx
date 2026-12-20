@@ -12,6 +12,7 @@ import { daySchedule } from "@/server/schedule";
 import type { AppointmentStatus } from "@/server/schema";
 import { requireSession } from "@/server/session";
 import { TimeGrid } from "./time-grid";
+import { ViewSwitch } from "./view-switch";
 import { StatusBadge } from "./status-badge";
 
 const STATUSES: AppointmentStatus[] = ["booked", "completed", "no_show", "cancelled"];
@@ -74,6 +75,12 @@ export default async function SchedulePage({ searchParams }: PageProps<"/[locale
               {m.schedule.go}
             </button>
           </form>
+          <ViewSwitch
+            current="day"
+            dayHref={`${base}?date=${date}`}
+            weekHref={`${base}/week?date=${date}`}
+            labels={{ views: m.schedule.views, day: m.schedule.dayView, week: m.schedule.weekView }}
+          />
         </div>
       </div>
 

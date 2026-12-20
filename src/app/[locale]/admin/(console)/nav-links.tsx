@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-export function NavLinks({ items }: { items: { href: string; label: string; exact?: boolean }[] }) {
+/** `paths` lists the exact pathnames an item owns; without it, anything under `href` counts. */
+export function NavLinks({ items }: { items: { href: string; label: string; paths?: string[] }[] }) {
   const pathname = usePathname();
   return (
     <ul className="flex flex-wrap gap-1">
       {items.map((item) => {
-        const active = item.exact ? pathname === item.href : pathname.startsWith(item.href);
+        const active = item.paths ? item.paths.includes(pathname) : pathname.startsWith(item.href);
         return (
           <li key={item.href}>
             <Link

@@ -12,7 +12,7 @@ export async function signIn(page: Page, email: string, locale = "en") {
 
 /** Opens the Riyadh clinic in Arabic with the consultation and Dr. Sara chosen. */
 export async function openSaraConsultation(page: Page) {
-  await page.goto("/ar/c/nakheel-dental");
+  await page.goto("/ar/c/bustan-dental");
   await page.getByRole("link", { name: /استشارة/ }).click();
   await page.getByRole("link", { name: /سارة القحطاني/ }).click();
   await expect(page.getByRole("radio").first()).toBeAttached();

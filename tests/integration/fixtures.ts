@@ -44,7 +44,7 @@ export async function makeClinic(slug: string, timeZone = "Asia/Riyadh", country
     .returning();
   const [practitioner] = await db()
     .insert(practitioners)
-    .values({ clinicId: clinic!.id, nameEn: "Dr. Test", nameAr: "د. اختبار" })
+    .values({ clinicId: clinic!.id, nameEn: "Dr. Lina Haddad", nameAr: "د. لينا حداد" })
     .returning();
   const [service] = await db()
     .insert(services)
@@ -70,7 +70,7 @@ export async function makeClinic(slug: string, timeZone = "Asia/Riyadh", country
 export async function makeStaff(clinicId: string, email: string, password: string, role: "owner" | "staff" = "owner") {
   const [row] = await db()
     .insert(staff)
-    .values({ clinicId, email, name: "Test Staff", passwordHash: await hashPassword(password), role })
+    .values({ clinicId, email, name: "Nada Al-Saleh", passwordHash: await hashPassword(password), role })
     .returning();
   return row!;
 }

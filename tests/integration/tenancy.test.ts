@@ -147,7 +147,7 @@ describe("the schema itself rejects cross-clinic rows", () => {
         startsAt: riyadhAt("10:00"),
         endsAt: riyadhAt("10:30"),
         heldUntil: riyadhAt("10:30"),
-        patientName: "Cross Tenant",
+        patientName: "Sultan Al-Enazi",
         patientPhone: "+966501234567",
         locale: "en",
         requestId: randomUUID(),

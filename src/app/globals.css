@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "IBM Plex Sans Arabic", ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand-50: #effaf7;
+  --color-brand-100: #d6f1ea;
+  --color-brand-200: #afe2d6;
+  --color-brand-500: #2a9d86;
+  --color-brand-600: #1c806d;
+  --color-brand-700: #19665a;
+  --color-brand-800: #17524a;
+  --color-brand-900: #15433d;
+
+  --color-ink: #1c1917;
+  --color-muted: #57534e;
+  --color-line: #e7e5e4;
+  --color-canvas: #fafaf9;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-canvas text-ink antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-600;
+  }
+
+  /* Arabic glyphs sit lower and taller; a little more leading reads better. */
+  :lang(ar) body {
+    line-height: 1.7;
+  }
+
+  /* Phone numbers, emails and references stay left-to-right inside Arabic text. */
+  .ltr-value {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+}

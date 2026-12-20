@@ -18,6 +18,8 @@ test("a patient books a slot in the Arabic interface", async ({ page }) => {
 
   // Arabic-Indic digits in the phone number are accepted and normalised.
   await fillPatient(page, "نورة العتيبي", "٠٥٥٥١٢٣٤٥٦");
+  // With an address the confirmation email is handed off after the response.
+  await page.getByLabel("البريد الإلكتروني").fill("noura.alotaibi@example.com");
   await page.getByRole("button", { name: "تأكيد الحجز" }).click();
 
   await expect(page.getByRole("heading", { name: "تم تأكيد موعدك" })).toBeVisible();

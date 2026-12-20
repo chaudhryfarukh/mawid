@@ -4,22 +4,19 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { Check, ChevronBack, ChevronForward, Clock } from "@/components/icons";
+import { Check, Clock } from "@/components/icons";
 import { SiteHeader } from "@/components/site-header";
 import { isLocale, type Locale } from "@/i18n/config";
-import { dayParts, fill, formatDay, formatMinutes, formatNumber, formatPrice, formatTime, plural, zoneLabel } from "@/i18n/format";
+import { fill, formatDay, formatMinutes, formatPrice, zoneLabel } from "@/i18n/format";
 import { messages, type Messages } from "@/i18n/messages";
 import { localeAndMessages } from "@/i18n/server";
-import { bookingWindow, type DayAvailability } from "@/lib/availability";
-import { addDays, instantToCivil, isCivilDate, type CivilDate } from "@/lib/time";
 import { availabilityFor, rulesFor } from "@/server/booking";
 import { bookingCatalog, findClinicBySlug } from "@/server/clinics";
 import type { Clinic } from "@/server/schema";
 import { book } from "./actions";
-import { BookingForm, type SlotGroup } from "./booking-form";
+import { BookingForm } from "./booking-form";
 import { ClinicHeader } from "./clinic-header";
-
-const DAYS_PER_PAGE = 14;
+import { DayStrip, dayPage, groupSlots, pickDay, Step } from "./day-picker";
 
 export async function generateMetadata({ params }: PageProps<"/[locale]/c/[slug]">): Promise<Metadata> {
   const { locale, slug } = await params;
@@ -162,54 +159,14 @@ async function Availability({
   day?: string;
   href: (extra: Record<string, string | undefined>) => string;
 }) {
-  const window = bookingWindow(rulesFor(clinic), now);
-  const from =
-    requestedFrom && isCivilDate(requestedFrom) && requestedFrom >= window.first && requestedFrom <= window.last
-      ? requestedFrom
-      : window.first;
-  const to = addDays(from, DAYS_PER_PAGE - 1);
-  const days = (await availabilityFor(clinic, { serviceId, practitionerId, from, to, now })) ?? [];
-
-  const selected: DayAvailability | undefined =
-    days.find((d) => d.date === requestedDay && d.slots.length > 0) ?? days.find((d) => d.slots.length > 0);
-  const previous = from > window.first ? addDays(from, -DAYS_PER_PAGE) : undefined;
-  const next = to < window.last ? addDays(from, DAYS_PER_PAGE) : undefined;
+  const page = dayPage(rulesFor(clinic), now, requestedFrom);
+  const days = (await availabilityFor(clinic, { serviceId, practitionerId, from: page.from, to: page.to, now })) ?? [];
+  const selected = pickDay(days, requestedDay);
 
   return (
     <>
       <Step n={3} title={m.booking.stepDay} locale={locale}>
-        <div className="space-y-3">
-          <ol className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-2">
-            {days.map((d) => (
-              <li key={d.date} className="snap-start">
-                <DayChip
-                  date={d.date}
-                  count={d.slots.length}
-                  locale={locale}
-                  m={m}
-                  selected={d.date === selected?.date}
-                  href={href({ from, day: d.date })}
-                />
-              </li>
-            ))}
-          </ol>
-          <div className="flex justify-between text-sm">
-            {previous ? (
-              <Link href={href({ from: previous < window.first ? window.first : previous })} className="inline-flex items-center gap-1 font-medium text-brand-700">
-                <ChevronBack width={16} height={16} />
-                {m.booking.earlierDays}
-              </Link>
-            ) : (
-              <span />
-            )}
-            {next && (
-              <Link href={href({ from: next })} className="inline-flex items-center gap-1 font-medium text-brand-700">
-                {m.booking.laterDays}
-                <ChevronForward width={16} height={16} />
-              </Link>
-            )}
-          </div>
-        </div>
+        <DayStrip days={days} page={page} selected={selected?.date} locale={locale} m={m} href={href} />
       </Step>
 
       <Step n={4} title={m.booking.stepTime} locale={locale}>
@@ -249,35 +206,6 @@ async function Availability({
   );
 }
 
-function groupSlots(day: DayAvailability, timeZone: string, locale: Locale, m: Messages): SlotGroup[] {
-  const groups: SlotGroup[] = [
-    { label: m.booking.morning, slots: [] },
-    { label: m.booking.afternoon, slots: [] },
-    { label: m.booking.evening, slots: [] },
-  ];
-  for (const slot of day.slots) {
-    const hour = Number(instantToCivil(slot.start, timeZone).time.slice(0, 2));
-    const group = groups[hour < 12 ? 0 : hour < 17 ? 1 : 2]!;
-    group.slots.push({ value: slot.start.toISOString(), label: formatTime(slot.start, locale, timeZone) });
-  }
-  return groups.filter((g) => g.slots.length > 0);
-}
-
-function Step({ n, title, locale, children }: { n: number; title: string; locale: Locale; children: React.ReactNode }) {
-  const id = `step-${n}`;
-  return (
-    <section aria-labelledby={id} className="space-y-3">
-      <h3 id={id} className="flex items-center gap-2 text-lg font-semibold">
-        <span aria-hidden className="grid size-7 place-items-center rounded-full bg-brand-100 text-sm text-brand-800">
-          {formatNumber(n, locale)}
-        </span>
-        {title}
-      </h3>
-      {children}
-    </section>
-  );
-}
-
 function Choice({ href, selected, children }: { href: string; selected: boolean; children: React.ReactNode }) {
   return (
     <Link
@@ -288,52 +216,6 @@ function Choice({ href, selected, children }: { href: string; selected: boolean;
     >
       <span className="flex flex-col">{children}</span>
       {selected && <Check className="shrink-0 text-brand-700" />}
-    </Link>
-  );
-}
-
-function DayChip({
-  date,
-  count,
-  locale,
-  m,
-  selected,
-  href,
-}: {
-  date: CivilDate;
-  count: number;
-  locale: Locale;
-  m: Messages;
-  selected: boolean;
-  href: string;
-}) {
-  const parts = dayParts(date, locale);
-  const label = `${formatDay(date, locale)}: ${plural(m.booking.freeTimes, count, locale)}`;
-  const body = (
-    <>
-      <span className="text-xs">{parts.weekday}</span>
-      <span className="text-lg font-semibold tabular-nums">{parts.day}</span>
-      <span className="text-xs">{parts.month}</span>
-    </>
-  );
-  const shape = "flex w-16 flex-col items-center rounded-xl border px-2 py-2 leading-tight";
-
-  if (count === 0) {
-    return (
-      <span role="link" aria-disabled="true" aria-label={label} className={`${shape} border-dashed border-line text-stone-400`}>
-        {body}
-      </span>
-    );
-  }
-  return (
-    <Link
-      href={href}
-      scroll={false}
-      aria-label={label}
-      aria-current={selected ? "date" : undefined}
-      className={`${shape} border-line bg-white hover:border-brand-500 aria-[current=date]:border-brand-700 aria-[current=date]:bg-brand-700 aria-[current=date]:text-white`}
-    >
-      {body}
     </Link>
   );
 }

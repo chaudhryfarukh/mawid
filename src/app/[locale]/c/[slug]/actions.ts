@@ -1,0 +1,75 @@
+"use server";
+
+import type { CountryCode } from "libphonenumber-js";
+import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
+import type { Locale } from "@/i18n/config";
+import { signAppointmentToken, verifyAppointmentToken } from "@/lib/tokens";
+import { bookingSchema, fieldErrors } from "@/lib/validation";
+import { cancelAppointment, createBooking } from "@/server/booking";
+import { findClinicBySlug } from "@/server/clinics";
+import { env } from "@/server/env";
+
+export interface BookingFormState {
+  error?: "taken" | "unavailable" | "notFound" | "pickTime";
+  fields?: Record<string, string>;
+  /** Echoed back so a failed submit doesn't wipe what the patient typed. */
+  values?: { patientName: string; patientPhone: string; patientEmail: string; start: string };
+}
+
+const text = (form: FormData, key: string) => {
+  const v = form.get(key);
+  return typeof v === "string" ? v : "";
+};
+
+export async function book(locale: Locale, slug: string, _prev: BookingFormState, form: FormData): Promise<BookingFormState> {
+  const clinic = await findClinicBySlug(slug);
+  if (!clinic) return { error: "notFound" };
+
+  const raw = {
+    serviceId: text(form, "serviceId"),
+    practitionerId: text(form, "practitionerId"),
+    start: text(form, "start"),
+    requestId: text(form, "requestId"),
+    patientName: text(form, "patientName"),
+    patientPhone: text(form, "patientPhone"),
+    patientEmail: text(form, "patientEmail"),
+  };
+  const values = { patientName: raw.patientName, patientPhone: raw.patientPhone, patientEmail: raw.patientEmail, start: raw.start };
+  if (!raw.start) return { error: "pickTime", values };
+
+  const parsed = bookingSchema(clinic.country as CountryCode).safeParse(raw);
+  if (!parsed.success) return { fields: fieldErrors(parsed.error), values };
+
+  const { start, ...rest } = parsed.data;
+  const result = await createBooking(clinic, { ...rest, startsAt: start, locale });
+  if (!result.ok) {
+    // Re-render the page so the slot list reflects what is free now.
+    refresh();
+    return { error: result.reason === "not_found" ? "notFound" : result.reason, values: { ...values, start: "" } };
+  }
+
+  redirect(`/${locale}/c/${slug}/a/${signAppointmentToken(result.appointment.id, env().APP_SECRET)}`);
+}
+
+export interface CancelFormState {
+  outcome?: "cancelled" | "too_late";
+}
+
+export async function cancelByPatient(slug: string, token: string, _prev: CancelFormState): Promise<CancelFormState> {
+  const clinic = await findClinicBySlug(slug);
+  const appointmentId = verifyAppointmentToken(token, env().APP_SECRET);
+  if (!clinic || !appointmentId) return {};
+
+  const result = await cancelAppointment(clinic.id, appointmentId, "patient");
+  refresh();
+  switch (result) {
+    case "cancelled":
+    case "already_cancelled":
+      return { outcome: "cancelled" };
+    case "too_late":
+      return { outcome: "too_late" };
+    case "not_found":
+      return {};
+  }
+}

@@ -7,7 +7,7 @@ import { Alert } from "@/components/form";
 import { Check } from "@/components/icons";
 import { SiteHeader } from "@/components/site-header";
 import type { Locale } from "@/i18n/config";
-import { formatDateTime, formatMinutes, zoneLabel } from "@/i18n/format";
+import { formatDateTime, formatMinutes, formatPrice, zoneLabel } from "@/i18n/format";
 import type { Messages } from "@/i18n/messages";
 import { localeAndMessages } from "@/i18n/server";
 import { verifyAppointmentToken } from "@/lib/tokens";
@@ -99,7 +99,9 @@ async function AppointmentDetails({
             <dt className="text-sm text-muted">{m.appointment.service}</dt>
             <dd className="font-medium">
               {ar ? service.nameAr : service.nameEn}
-              <span className="block text-sm font-normal text-muted">{formatMinutes(service.durationMinutes, locale)}</span>
+              <span className="block text-sm font-normal text-muted">
+                {formatMinutes(service.durationMinutes, locale)} · {formatPrice(service.priceMinor, clinic.currency, locale)}
+              </span>
             </dd>
           </div>
           <div>

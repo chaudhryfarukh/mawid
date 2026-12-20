@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { Alert, dangerButtonClass } from "@/components/form";
 import { ChevronBack } from "@/components/icons";
 import { SubmitButton } from "@/components/submit-button";
-import { formatDateTime, formatMinutes } from "@/i18n/format";
+import { formatDateTime, formatMinutes, formatPrice } from "@/i18n/format";
+import { formatPhone } from "@/lib/phone";
 import { localeAndMessages } from "@/i18n/server";
 import { instantToCivil } from "@/lib/time";
 import { findAppointment } from "@/server/booking";
@@ -27,10 +28,13 @@ export default async function AppointmentAdminPage({ params }: PageProps<"/[loca
 
   const rows: [string, React.ReactNode][] = [
     [m.appointment.when, formatDateTime(a.startsAt, locale, clinic.timeZone)],
-    [m.appointment.service, `${ar ? service.nameAr : service.nameEn} · ${formatMinutes(service.durationMinutes, locale)}`],
+    [
+      m.appointment.service,
+      `${ar ? service.nameAr : service.nameEn} · ${formatMinutes(service.durationMinutes, locale)} · ${formatPrice(service.priceMinor, clinic.currency, locale)}`,
+    ],
     [m.appointment.practitioner, ar ? practitioner.nameAr : practitioner.nameEn],
     [t.patient, a.patientName],
-    [t.phone, <a key="phone" href={`tel:${a.patientPhone}`} className="ltr-value text-brand-800 underline-offset-4 hover:underline">{a.patientPhone}</a>],
+    [t.phone, <a key="phone" href={`tel:${a.patientPhone}`} className="ltr-value text-brand-800 underline-offset-4 hover:underline">{formatPhone(a.patientPhone)}</a>],
     [t.email, a.patientEmail ? <span key="email" className="ltr-value">{a.patientEmail}</span> : "—"],
     [t.status, cancelled ? t.cancelled : t.booked],
     [t.bookedAt, formatDateTime(a.createdAt, locale, clinic.timeZone)],

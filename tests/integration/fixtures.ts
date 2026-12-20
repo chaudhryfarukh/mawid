@@ -36,6 +36,7 @@ export async function makeClinic(slug: string, timeZone = "Asia/Riyadh", country
       nameAr: `عيادة ${slug}`,
       timeZone,
       country,
+      currency: country === "CA" ? "CAD" : "SAR",
       slotIntervalMinutes: 30,
       minNoticeMinutes: 0,
       maxAdvanceDays: 60,
@@ -47,7 +48,7 @@ export async function makeClinic(slug: string, timeZone = "Asia/Riyadh", country
     .returning();
   const [service] = await db()
     .insert(services)
-    .values({ clinicId: clinic!.id, nameEn: "Checkup", nameAr: "فحص", durationMinutes: 30, bufferMinutes: 10 })
+    .values({ clinicId: clinic!.id, nameEn: "Checkup", nameAr: "فحص", durationMinutes: 30, bufferMinutes: 10, priceMinor: 20000 })
     .returning();
   await db()
     .insert(practitionerServices)

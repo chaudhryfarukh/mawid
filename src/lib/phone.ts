@@ -11,3 +11,8 @@ export function toE164(input: string, defaultCountry: CountryCode): string | nul
   if (!parsed || !parsed.isValid()) return null;
   return parsed.number;
 }
+
+/** "+966 52 418 7730" for display; stored numbers stay E.164 for tel: links. */
+export function formatPhone(e164: string): string {
+  return parsePhoneNumberFromString(e164)?.formatInternational() ?? e164;
+}

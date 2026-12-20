@@ -45,6 +45,8 @@ export const clinics = pgTable(
     timeZone: text("time_zone").notNull(),
     /** ISO 3166-1 alpha-2; used to read local-format phone numbers. */
     country: char("country", { length: 2 }).notNull(),
+    /** ISO 4217. Fixed once services are priced: changing it would reinterpret every stored amount. */
+    currency: char("currency", { length: 3 }).notNull(),
     slotIntervalMinutes: smallint("slot_interval_minutes").notNull().default(15),
     minNoticeMinutes: integer("min_notice_minutes").notNull().default(120),
     maxAdvanceDays: smallint("max_advance_days").notNull().default(60),
@@ -55,6 +57,7 @@ export const clinics = pgTable(
     check("clinics_slot_interval", sql`${t.slotIntervalMinutes} between 5 and 120`),
     check("clinics_min_notice", sql`${t.minNoticeMinutes} >= 0`),
     check("clinics_max_advance", sql`${t.maxAdvanceDays} between 1 and 365`),
+    check("clinics_currency_format", sql`${t.currency} ~ '^[A-Z]{3}$'`),
   ],
 );
 
@@ -116,11 +119,14 @@ export const services = pgTable(
     nameAr: text("name_ar").notNull(),
     durationMinutes: smallint("duration_minutes").notNull(),
     bufferMinutes: smallint("buffer_minutes").notNull().default(0),
+    /** In the clinic currency's minor unit. */
+    priceMinor: integer("price_minor").notNull(),
     active: boolean("active").notNull().default(true),
     ...timestamps,
   },
   (t) => [
     unique("services_clinic_id_key").on(t.clinicId, t.id),
+    check("services_price", sql`${t.priceMinor} >= 0`),
     check("services_duration", sql`${t.durationMinutes} between 5 and 480`),
     check("services_buffer", sql`${t.bufferMinutes} between 0 and 120`),
   ],

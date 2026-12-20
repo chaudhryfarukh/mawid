@@ -1,5 +1,6 @@
 import type { CountryCode } from "libphonenumber-js";
 import { z } from "zod";
+import { toMinor } from "./money";
 import { toE164 } from "./phone";
 import { isCivilDate, isWallTime, wallTimeToMinutes } from "./time";
 
@@ -46,13 +47,28 @@ export const loginSchema = z.object({
   password: z.string().min(1, "required").max(200),
 });
 
-export const serviceSchema = z.object({
-  nameEn: name,
-  nameAr: name,
-  durationMinutes: z.coerce.number().int().min(5, "outOfRange").max(480, "outOfRange"),
-  bufferMinutes: z.coerce.number().int().min(0, "outOfRange").max(120, "outOfRange"),
-  active: checkbox,
-});
+/** Staff type prices in major units ("150", "95.50"); the output is in minor units. */
+export function serviceSchema(currency: string) {
+  return z
+    .object({
+      nameEn: name,
+      nameAr: name,
+      durationMinutes: z.coerce.number().int().min(5, "outOfRange").max(480, "outOfRange"),
+      bufferMinutes: z.coerce.number().int().min(0, "outOfRange").max(120, "outOfRange"),
+      price: z
+        .string()
+        .trim()
+        .min(1, "required")
+        .pipe(z.coerce.number<string>("invalidPrice").min(0, "outOfRange").max(1_000_000, "outOfRange"))
+        .transform((amount, ctx) => {
+          const minor = toMinor(amount, currency);
+          if (minor === null) ctx.addIssue({ code: "custom", message: "invalidPrice" });
+          return minor ?? z.NEVER;
+        }),
+      active: checkbox,
+    })
+    .transform(({ price, ...rest }) => ({ ...rest, priceMinor: price }));
+}
 
 export const practitionerSchema = z.object({
   nameEn: name,

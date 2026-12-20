@@ -15,6 +15,13 @@
       "when": 1797770778537,
       "tag": "0001_appointment_overlap",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797772792268,
+      "tag": "0002_service_prices",
+      "breakpoints": true
     }
   ]
 }

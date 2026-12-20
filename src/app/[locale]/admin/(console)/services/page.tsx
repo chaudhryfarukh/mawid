@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { primaryButtonClass } from "@/components/form";
-import { formatMinutes } from "@/i18n/format";
+import { formatMinutes, formatPrice } from "@/i18n/format";
 import { localeAndMessages } from "@/i18n/server";
 import { listServices } from "@/server/catalog";
 import { requireSession } from "@/server/session";
@@ -31,6 +31,7 @@ export default async function ServicesPage() {
                 <th scope="col" className="px-4 py-2 text-start font-medium">{m.services.columnName}</th>
                 <th scope="col" className="px-4 py-2 text-start font-medium">{m.services.columnDuration}</th>
                 <th scope="col" className="px-4 py-2 text-start font-medium">{m.services.columnBuffer}</th>
+                <th scope="col" className="px-4 py-2 text-end font-medium">{m.services.columnPrice}</th>
                 <th scope="col" className="px-4 py-2 text-start font-medium">{m.services.columnStatus}</th>
               </tr>
             </thead>
@@ -45,6 +46,7 @@ export default async function ServicesPage() {
                   </td>
                   <td className="px-4 py-2.5">{formatMinutes(s.durationMinutes, locale)}</td>
                   <td className="px-4 py-2.5">{formatMinutes(s.bufferMinutes, locale)}</td>
+                  <td className="px-4 py-2.5 text-end tabular-nums">{formatPrice(s.priceMinor, clinic.currency, locale)}</td>
                   <td className="px-4 py-2.5">{s.active ? m.services.active : m.services.hidden}</td>
                 </tr>
               ))}

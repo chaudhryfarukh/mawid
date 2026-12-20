@@ -1,3 +1,4 @@
+import { fromMinor, minorDigits } from "@/lib/money";
 import { type CivilDate } from "@/lib/time";
 import { intlTag, type Locale } from "./config";
 
@@ -64,6 +65,20 @@ export function formatMinutes(minutes: number, locale: Locale): string {
 
 export function formatNumber(value: number, locale: Locale): string {
   return new Intl.NumberFormat(intlTag[locale]).format(value);
+}
+
+/** "SAR 150", "$95.50", "١٥٠ ر.س."; whole amounts drop the zero decimals. */
+export function formatPrice(minor: number, currency: string, locale: Locale): string {
+  const digits = minorDigits(currency);
+  const whole = minor % 10 ** digits === 0;
+  return new Intl.NumberFormat(intlTag[locale], {
+    style: "currency",
+    currency,
+    // A Toronto clinic's English page should say $, not CA$.
+    currencyDisplay: "narrowSymbol",
+    minimumFractionDigits: whole ? 0 : digits,
+    maximumFractionDigits: digits,
+  }).format(fromMinor(minor, currency));
 }
 
 /** e.g. "Arabian Standard Time (GMT+3)" for a clinic's zone at a given moment. */

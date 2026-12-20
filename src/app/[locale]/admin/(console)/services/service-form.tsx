@@ -11,6 +11,8 @@ export interface ServiceFormLabels {
   duration: string;
   buffer: string;
   bufferHint: string;
+  price: string;
+  priceHint: string;
   active: string;
   save: string;
   saving: string;
@@ -23,7 +25,7 @@ export function ServiceForm({
   labels,
 }: {
   action: (state: FormState, form: FormData) => Promise<FormState>;
-  initial: { nameEn: string; nameAr: string; durationMinutes: number; bufferMinutes: number; active: boolean };
+  initial: { nameEn: string; nameAr: string; durationMinutes: number; bufferMinutes: number; price: string; active: boolean };
   labels: ServiceFormLabels;
 }) {
   const [state, formAction] = useActionState(action, {});
@@ -47,6 +49,12 @@ export function ServiceForm({
         <Field id="bufferMinutes" label={labels.buffer} hint={labels.bufferHint} error={error("bufferMinutes")}>
           {(aria) => (
             <input {...aria} name="bufferMinutes" type="number" min={0} max={120} step={5} required defaultValue={initial.bufferMinutes} className={inputClass} />
+          )}
+        </Field>
+        <Field id="price" label={labels.price} hint={labels.priceHint} error={error("price")}>
+          {(aria) => (
+            // step="any" because the allowed decimals depend on the currency; the server checks them.
+            <input {...aria} name="price" type="number" min={0} step="any" inputMode="decimal" required defaultValue={initial.price} className={inputClass} />
           )}
         </Field>
       </div>

@@ -51,14 +51,26 @@ describe("admin schemas", () => {
   });
 
   it("coerces form numbers and checkboxes", () => {
-    expect(serviceSchema.parse({ nameEn: "Cleaning", nameAr: "تنظيف", durationMinutes: "45", bufferMinutes: "10", active: "on" })).toEqual({
+    const form = { nameEn: "Cleaning", nameAr: "تنظيف", durationMinutes: "45", bufferMinutes: "10", price: "350", active: "on" };
+    expect(serviceSchema("SAR").parse(form)).toEqual({
       nameEn: "Cleaning",
       nameAr: "تنظيف",
       durationMinutes: 45,
       bufferMinutes: 10,
+      priceMinor: 35000,
       active: true,
     });
-    expect(serviceSchema.parse({ nameEn: "Cleaning", nameAr: "تنظيف", durationMinutes: "45", bufferMinutes: "0" }).active).toBe(false);
+    expect(serviceSchema("SAR").parse({ ...form, active: undefined }).active).toBe(false);
+  });
+
+  it("reads prices in major units and stores minor units", () => {
+    const form = { nameEn: "Follow-up", nameAr: "متابعة", durationMinutes: "30", bufferMinutes: "0" };
+    expect(serviceSchema("CAD").parse({ ...form, price: "95.50" }).priceMinor).toBe(9550);
+    expect(serviceSchema("CAD").parse({ ...form, price: "0" }).priceMinor).toBe(0);
+    expect(fieldErrors(serviceSchema("CAD").safeParse({ ...form, price: "95.505" }).error!)).toEqual({ price: "invalidPrice" });
+    expect(fieldErrors(serviceSchema("CAD").safeParse({ ...form, price: "ninety" }).error!)).toEqual({ price: "invalidPrice" });
+    expect(fieldErrors(serviceSchema("CAD").safeParse({ ...form, price: " " }).error!)).toEqual({ price: "required" });
+    expect(fieldErrors(serviceSchema("CAD").safeParse({ ...form, price: "-5" }).error!)).toEqual({ price: "outOfRange" });
   });
 
   it("accepts split shifts and rejects overlapping or inverted windows", () => {

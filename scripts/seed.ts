@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { availableSlots } from "@/lib/availability";
+import { toMinor } from "@/lib/money";
 import { newReference } from "@/lib/reference";
 import { addDays, addMinutes, todayIn, zonedToInstant, type WallTime } from "@/lib/time";
 import { hashPassword } from "@/server/auth";
@@ -33,7 +34,8 @@ type Hours = Record<number, [WallTime, WallTime][]>;
 interface ClinicSpec {
   clinic: typeof clinics.$inferInsert;
   staff: { email: string; name: string; role: "owner" | "staff" }[];
-  services: { key: string; nameEn: string; nameAr: string; durationMinutes: number; bufferMinutes: number }[];
+  /** Prices in major units of the clinic currency. */
+  services: { key: string; nameEn: string; nameAr: string; durationMinutes: number; bufferMinutes: number; price: number }[];
   practitioners: {
     key: string;
     nameEn: string;
@@ -61,6 +63,7 @@ const riyadh: ClinicSpec = {
     phone: "+966112345678",
     timeZone: "Asia/Riyadh",
     country: "SA",
+    currency: "SAR",
     slotIntervalMinutes: 15,
     minNoticeMinutes: 60,
     maxAdvanceDays: 30,
@@ -70,10 +73,10 @@ const riyadh: ClinicSpec = {
     { email: "reception@nakheel.example", name: "Majed Al-Otaibi", role: "staff" },
   ],
   services: [
-    { key: "consult", nameEn: "Consultation", nameAr: "استشارة", durationMinutes: 20, bufferMinutes: 10 },
-    { key: "clean", nameEn: "Scaling and polishing", nameAr: "تنظيف الأسنان وتلميعها", durationMinutes: 45, bufferMinutes: 15 },
-    { key: "filling", nameEn: "Filling", nameAr: "حشوة", durationMinutes: 60, bufferMinutes: 15 },
-    { key: "braces", nameEn: "Braces adjustment", nameAr: "متابعة التقويم", durationMinutes: 30, bufferMinutes: 10 },
+    { key: "consult", nameEn: "Consultation", nameAr: "استشارة", durationMinutes: 20, bufferMinutes: 10, price: 150 },
+    { key: "clean", nameEn: "Scaling and polishing", nameAr: "تنظيف الأسنان وتلميعها", durationMinutes: 45, bufferMinutes: 15, price: 350 },
+    { key: "filling", nameEn: "Filling", nameAr: "حشوة", durationMinutes: 60, bufferMinutes: 15, price: 450 },
+    { key: "braces", nameEn: "Braces adjustment", nameAr: "متابعة التقويم", durationMinutes: 30, bufferMinutes: 10, price: 300 },
   ],
   practitioners: [
     {
@@ -130,15 +133,16 @@ const toronto: ClinicSpec = {
     phone: "+14165550142",
     timeZone: "America/Toronto",
     country: "CA",
+    currency: "CAD",
     slotIntervalMinutes: 30,
     minNoticeMinutes: 120,
     maxAdvanceDays: 45,
   },
   staff: [{ email: "owner@maple.example", name: "Claire Bouchard", role: "owner" }],
   services: [
-    { key: "assess", nameEn: "Initial assessment", nameAr: "تقييم أولي", durationMinutes: 60, bufferMinutes: 15 },
-    { key: "followup", nameEn: "Follow-up treatment", nameAr: "جلسة متابعة", durationMinutes: 30, bufferMinutes: 10 },
-    { key: "massage", nameEn: "Massage therapy", nameAr: "علاج بالتدليك", durationMinutes: 45, bufferMinutes: 15 },
+    { key: "assess", nameEn: "Initial assessment", nameAr: "تقييم أولي", durationMinutes: 60, bufferMinutes: 15, price: 130 },
+    { key: "followup", nameEn: "Follow-up treatment", nameAr: "جلسة متابعة", durationMinutes: 30, bufferMinutes: 10, price: 95 },
+    { key: "massage", nameEn: "Massage therapy", nameAr: "علاج بالتدليك", durationMinutes: 45, bufferMinutes: 15, price: 110 },
   ],
   practitioners: [
     {
@@ -179,8 +183,11 @@ async function seedClinic(spec: ClinicSpec, passwordHash: string, now: Date) {
     .values(spec.staff.map((s) => ({ ...s, clinicId: clinic!.id, passwordHash })));
 
   const serviceIds = new Map<string, typeof services.$inferSelect>();
-  for (const { key, ...s } of spec.services) {
-    const [row] = await db().insert(services).values({ ...s, clinicId: clinic!.id }).returning();
+  for (const { key, price, ...s } of spec.services) {
+    const [row] = await db()
+      .insert(services)
+      .values({ ...s, clinicId: clinic!.id, priceMinor: toMinor(price, clinic!.currency)! })
+      .returning();
     serviceIds.set(key, row!);
   }
 

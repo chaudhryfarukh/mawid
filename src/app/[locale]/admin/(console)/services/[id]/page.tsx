@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { localeAndMessages } from "@/i18n/server";
+import { fromMinor, minorDigits } from "@/lib/money";
 import { listServices } from "@/server/catalog";
 import { requireSession } from "@/server/session";
 import { saveService } from "../../../actions";
@@ -24,9 +25,10 @@ export default async function EditServicePage({ params }: PageProps<"/[locale]/a
           nameAr: service.nameAr,
           durationMinutes: service.durationMinutes,
           bufferMinutes: service.bufferMinutes,
+          price: fromMinor(service.priceMinor, clinic.currency).toFixed(minorDigits(clinic.currency)),
           active: service.active,
         }}
-        labels={serviceFormLabels(m)}
+        labels={serviceFormLabels(m, clinic.currency)}
       />
     </div>
   );

@@ -11,7 +11,7 @@ import { addDays, isCivilDate, todayIn } from "@/lib/time";
 import { daySchedule } from "@/server/schedule";
 import type { AppointmentStatus } from "@/server/schema";
 import { requireSession } from "@/server/session";
-import { DayCalendar } from "./day-calendar";
+import { TimeGrid } from "./time-grid";
 import { StatusBadge } from "./status-badge";
 
 const STATUSES: AppointmentStatus[] = ["booked", "completed", "no_show", "cancelled"];
@@ -81,7 +81,20 @@ export default async function SchedulePage({ searchParams }: PageProps<"/[locale
         <p className="rounded-xl border border-line bg-white p-6 text-muted">{m.schedule.nobodyWorking}</p>
       ) : (
         <div className="hidden md:block">
-          <DayCalendar schedule={schedule} timeZone={clinic.timeZone} locale={locale} m={m} />
+          <TimeGrid
+            label={m.schedule.calendarLabel}
+            columns={schedule.columns.map((c) => ({
+              ...c,
+              key: c.id,
+              header: ar ? c.nameAr : c.nameEn,
+              date,
+              dayStart: schedule.dayStart,
+              dayEnd: schedule.dayEnd,
+            }))}
+            timeZone={clinic.timeZone}
+            locale={locale}
+            m={m}
+          />
         </div>
       )}
 

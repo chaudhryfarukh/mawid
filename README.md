@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/chaudhryfarukh/mawid/actions/workflows/ci.yml/badge.svg)](https://github.com/chaudhryfarukh/mawid/actions/workflows/ci.yml)
 
-mawid (موعد, "appointment") is an appointment booking app for small clinics, in Arabic and English. Patients book on the clinic's own page without an account, and staff run the day from a calendar.
+mawid (موعد, "appointment") is an appointment booking app for small clinics, in Arabic and English. Patients book on the clinic's own page without an account and can move or cancel through the link they get, and staff run the day from a calendar.
 
 It exists to get the unglamorous parts of booking right, in a codebase you can read in an afternoon. Those parts are slots that stay correct across time zones and DST, no double booking when two people click at once, and an Arabic interface that is properly right-to-left rather than mirrored English.
 
@@ -134,7 +134,7 @@ The tests that matter most:
 - A client-side wizard would have smoother transitions, but it would need availability logic in the browser as well.
 
 **Patient links are signed, not stored.**
-- The manage link carries the appointment id plus an HMAC-SHA256 of it under `APP_SECRET`, so there is nothing to store or look up.
+- The manage link carries the appointment id plus an HMAC-SHA256 of it under `APP_SECRET`, so there is nothing to store or look up. It is the patient's only credential, for moving the appointment as well as cancelling it.
 - The cost: rotating the secret invalidates every link, and one link cannot be revoked on its own.
 - The manage page sets a `no-referrer` policy so the token does not leak to other sites.
 

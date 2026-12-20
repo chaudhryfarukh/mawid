@@ -40,6 +40,27 @@ test("staff sign in and see the new booking on the calendar", async ({ page }) =
   await expect(page.getByRole("heading", { name: `Appointment ${booking.reference}` })).toBeVisible();
 });
 
+test("the patient moves the appointment to another day with the same link", async ({ page }) => {
+  // Next keeps recently visited routes mounted but hidden, so only look at what is on screen.
+  const shownTime = () => page.locator("time:visible").first().getAttribute("datetime");
+  await page.goto(booking.url);
+  const before = await shownTime();
+  await page.getByRole("link", { name: "تغيير الموعد" }).click();
+  await expect(page.getByRole("heading", { name: "اختر موعدًا جديدًا" })).toBeVisible();
+
+  // Any other day with free times; the first one is selected by default.
+  await page.locator("ol a[aria-label]:not([aria-current]):visible").first().click();
+  await expect(page).toHaveURL(/reschedule\?.*day=/);
+  await page.locator("label:has(input[name=start]):visible").first().click();
+  await page.getByRole("button", { name: "نقل موعدي" }).click();
+
+  await expect(page.getByText("تم نقل موعدك")).toBeVisible();
+  await expect(page.getByTestId("reference").filter({ visible: true })).toHaveText(booking.reference);
+  const after = await shownTime();
+  expect(after).not.toBe(before);
+  expect(page.url()).toContain(new URL(booking.url).pathname);
+});
+
 test("the patient cancels with the link from the confirmation page", async ({ page }) => {
   await page.goto(booking.url);
   await page.getByRole("button", { name: "إلغاء هذا الموعد" }).click();

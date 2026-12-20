@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { Alert } from "@/components/form";
+import { Alert, secondaryButtonClass } from "@/components/form";
 import { Check } from "@/components/icons";
 import { SiteHeader } from "@/components/site-header";
 import type { Locale } from "@/i18n/config";
@@ -21,14 +21,14 @@ import { CancelForm } from "./cancel-form";
 // The URL is a credential; keep it out of search engines and Referer headers.
 export const metadata: Metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" };
 
-export default async function AppointmentPage({ params }: PageProps<"/[locale]/c/[slug]/a/[token]">) {
+export default async function AppointmentPage({ params, searchParams }: PageProps<"/[locale]/c/[slug]/a/[token]">) {
   const { locale, m } = await localeAndMessages();
   return (
     <>
       <SiteHeader locale={locale} m={m} />
       <main id="main" className="mx-auto max-w-2xl px-4 py-8 sm:px-6 sm:py-10">
         <Suspense fallback={<p className="text-muted">{m.common.loading}</p>}>
-          <AppointmentDetails locale={locale} m={m} params={params} />
+          <AppointmentDetails locale={locale} m={m} params={params} searchParams={searchParams} />
         </Suspense>
       </main>
     </>
@@ -39,12 +39,14 @@ async function AppointmentDetails({
   locale,
   m,
   params,
+  searchParams,
 }: {
   locale: Locale;
   m: Messages;
   params: Promise<{ slug: string; token: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { slug, token } = await params;
+  const [{ slug, token }, query] = await Promise.all([params, searchParams]);
   await connection();
   const appointmentId = verifyAppointmentToken(decodeURIComponent(token), env().APP_SECRET);
   const clinic = appointmentId ? await findClinicBySlug(slug) : null;
@@ -76,6 +78,7 @@ async function AppointmentDetails({
         </div>
 
         {cancelled && appointment.cancelledAt && <Alert tone="info">{m.appointment.cancelledNotice}</Alert>}
+        {!cancelled && query.moved === "1" && <Alert tone="success">{m.appointment.moved}</Alert>}
 
         <dl className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
@@ -111,10 +114,15 @@ async function AppointmentDetails({
         </dl>
 
         {!cancelled && appointment.startsAt > now && (
-          <CancelForm
-            action={cancelByPatient.bind(null, slug, decodeURIComponent(token))}
-            labels={{ cancel: m.appointment.cancel, cancelling: m.appointment.cancelling, tooLate: m.appointment.tooLate }}
-          />
+          <div className="flex flex-wrap items-start gap-3">
+            <Link href={`/${locale}/c/${slug}/a/${token}/reschedule`} className={secondaryButtonClass}>
+              {m.appointment.reschedule}
+            </Link>
+            <CancelForm
+              action={cancelByPatient.bind(null, slug, decodeURIComponent(token))}
+              labels={{ cancel: m.appointment.cancel, cancelling: m.appointment.cancelling, tooLate: m.appointment.tooLate }}
+            />
+          </div>
         )}
       </section>
 

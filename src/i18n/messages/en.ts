@@ -66,6 +66,7 @@ export const en = {
     taken: "Sorry, someone booked that time a moment ago. The list has been updated; please pick another.",
     unavailable: "That time is no longer available. Please pick another.",
     notFound: "That service or practitioner is no longer available.",
+    rateLimited: "Too many booking attempts. Please wait a few minutes and try again, or call the clinic.",
   },
   appointment: {
     bookedTitle: "You're booked",

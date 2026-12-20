@@ -16,7 +16,7 @@ import type { BookingRequest } from "@/server/booking";
 export async function resetDb() {
   await db().execute(sql`
     truncate table appointments, time_off, working_hours, practitioner_services,
-      services, practitioners, sessions, staff, clinics restart identity cascade
+      services, practitioners, sessions, staff, clinics, rate_limits restart identity cascade
   `);
 }
 

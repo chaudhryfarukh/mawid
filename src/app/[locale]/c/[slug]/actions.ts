@@ -2,17 +2,21 @@
 
 import type { CountryCode } from "libphonenumber-js";
 import { refresh } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { Locale } from "@/i18n/config";
+import { clientAddress } from "@/lib/rate-limit";
 import { signAppointmentToken, verifyAppointmentToken } from "@/lib/tokens";
 import { bookingSchema, fieldErrors } from "@/lib/validation";
 import { cancelAppointment, createBooking, rescheduleAppointment } from "@/server/booking";
 import { findClinicBySlug } from "@/server/clinics";
 import { env } from "@/server/env";
+import { consume, limits } from "@/server/limits";
+import { log } from "@/server/log";
 
 export interface BookingFormState {
-  error?: "taken" | "unavailable" | "notFound" | "pickTime";
+  error?: "taken" | "unavailable" | "notFound" | "pickTime" | "rateLimited";
   fields?: Record<string, string>;
   /** Echoed back so a failed submit doesn't wipe what the patient typed. */
   values?: { patientName: string; patientPhone: string; patientEmail: string; start: string };
@@ -26,6 +30,13 @@ const text = (form: FormData, key: string) => {
 export async function book(locale: Locale, slug: string, _prev: BookingFormState, form: FormData): Promise<BookingFormState> {
   const clinic = await findClinicBySlug(slug);
   if (!clinic) return { error: "notFound" };
+
+  // Counted before validation, so hammering the form with junk is limited too.
+  const address = clientAddress((await headers()).get("x-forwarded-for"), env().PROXY_HOPS);
+  if (!(await consume(limits.bookingPerAddress, address)).allowed) {
+    log.warn("booking rate limited", { clinic: slug, by: "address" });
+    return { error: "rateLimited" };
+  }
 
   const raw = {
     serviceId: text(form, "serviceId"),
@@ -41,6 +52,12 @@ export async function book(locale: Locale, slug: string, _prev: BookingFormState
 
   const parsed = bookingSchema(clinic.country as CountryCode).safeParse(raw);
   if (!parsed.success) return { fields: fieldErrors(parsed.error), values };
+
+  // Keyed on the normalised number, so "05x" and "+9665x" count as one.
+  if (!(await consume(limits.bookingPerPhone, parsed.data.patientPhone)).allowed) {
+    log.warn("booking rate limited", { clinic: slug, by: "phone" });
+    return { error: "rateLimited", values };
+  }
 
   const { start, ...rest } = parsed.data;
   const result = await createBooking(clinic, { ...rest, startsAt: start, locale });

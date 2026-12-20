@@ -246,6 +246,21 @@ export const appointments = pgTable(
   ],
 );
 
+/**
+ * Fixed-window counters for rate limiting. `bucket` is the limit's name plus
+ * an HMAC of the key (an IP address or phone number), so the table never
+ * holds either in the clear.
+ */
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    bucket: text("bucket").notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    hits: integer("hits").notNull().default(1),
+  },
+  (t) => [primaryKey({ columns: [t.bucket, t.windowStart] }), index("rate_limits_window_idx").on(t.windowStart)],
+);
+
 export type Clinic = typeof clinics.$inferSelect;
 export type Practitioner = typeof practitioners.$inferSelect;
 export type Service = typeof services.$inferSelect;

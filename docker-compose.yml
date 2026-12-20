@@ -1,0 +1,45 @@
+# Local development stack. `docker compose up db` gives you just Postgres for
+# `npm run dev`; `docker compose up` also migrates, seeds and serves the
+# production build on http://localhost:3000.
+services:
+  db:
+    image: postgres:16
+    environment:
+      # Trust auth matches the DATABASE_URL in .env.example. Local use only.
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_DB: mawid
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: .
+      target: build
+    environment:
+      DATABASE_URL: postgres://postgres@db:5432/mawid
+    command: ["sh", "-c", "npm run db:migrate && npm run db:seed"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgres://postgres@db:5432/mawid
+      APP_SECRET: ${APP_SECRET:-local-only-secret-change-me-0123456789abcdef}
+    ports:
+      - "3000:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:

@@ -1,5 +1,5 @@
 import type { Locale } from "@/i18n/config";
-import { fill, formatDateTime, formatNumber } from "@/i18n/format";
+import { fill, formatDateTime, formatDayRange, formatNumber } from "@/i18n/format";
 import type { Messages } from "@/i18n/messages";
 import type { AuditEntry, Names } from "@/server/audit";
 
@@ -42,6 +42,10 @@ export function describeActivity(entry: AuditEntry, m: Messages, locale: Locale,
       return plain(
         fill(template, { name: name(entry.details.practitioner), from: when(entry.details.from), to: when(entry.details.to) }),
       );
+    case "appointments.exported": {
+      const { from, to, count } = entry.details;
+      return plain(fill(template, { dates: formatDayRange(from, to, locale), count: formatNumber(count, locale) }));
+    }
     case "booking_rules.updated": {
       const d = entry.details;
       return {

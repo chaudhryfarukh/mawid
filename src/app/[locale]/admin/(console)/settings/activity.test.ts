@@ -51,6 +51,11 @@ describe("describeActivity", () => {
     expect(describeActivity(entry, ar, "ar", tz).notes[1]).toContain("١٢٠");
   });
 
+  it("gives the exported days with their year", () => {
+    const entry: AuditEntry = { action: "appointments.exported", details: { from: "2030-01-01", to: "2030-01-31", count: 212 } };
+    expect(describeActivity(entry, en, "en", tz).summary).toBe("Exported appointments for January 1\u2009\u2013\u200931, 2030 (212)");
+  });
+
   it("falls back to the raw action for entries it doesn't know", () => {
     const entry = { action: "staff.invited", details: {} } as unknown as AuditEntry;
     expect(describeActivity(entry, en, "en", tz).summary).toBe("staff.invited");

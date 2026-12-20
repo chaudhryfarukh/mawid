@@ -17,7 +17,7 @@ import {
   weeklyHoursSchema,
 } from "@/lib/validation";
 import { authenticate } from "@/server/auth";
-import type { Actor } from "@/server/audit";
+import { actorOf } from "@/server/audit";
 import { cancelAppointment, recordAttendance, type Attendance } from "@/server/booking";
 import {
   addTimeOff,
@@ -31,7 +31,6 @@ import {
 import { env } from "@/server/env";
 import { check, consume, limits } from "@/server/limits";
 import { log } from "@/server/log";
-import type { SessionContext } from "@/server/auth";
 import { endSession, getSession, startSession } from "@/server/session";
 
 /*
@@ -58,8 +57,6 @@ async function staffSession(locale: Locale) {
   if (!session) redirect(`/${locale}/admin/login`);
   return session;
 }
-
-const actorOf = (session: SessionContext): Actor => ({ kind: "staff", staffId: session.staff.id, name: session.staff.name });
 
 async function ownerSession(locale: Locale) {
   const session = await staffSession(locale);

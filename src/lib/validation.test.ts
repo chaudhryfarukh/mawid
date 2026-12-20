@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { bookingSchema, fieldErrors, loginSchema, serviceSchema, timeOffSchema, weeklyHoursSchema } from "./validation";
+import {
+  bookingSchema,
+  exportRangeSchema,
+  fieldErrors,
+  loginSchema,
+  serviceSchema,
+  timeOffSchema,
+  weeklyHoursSchema,
+} from "./validation";
 
 const booking = {
   serviceId: "0b6f3c1e-8a4d-4f7b-9c2e-5d1a2b3c4d5e",
@@ -104,5 +112,16 @@ describe("admin schemas", () => {
 
     const bad = timeOffSchema.safeParse({ ...ok, practitionerId: "", endDate: "2026-03-18" });
     expect(bad.error?.issues[0]?.message).toBe("endBeforeStart");
+  });
+
+  it("accepts export ranges up to a leap year long, in order", () => {
+    expect(exportRangeSchema.safeParse({ from: "2028-01-01", to: "2028-01-01" }).success).toBe(true);
+    expect(exportRangeSchema.safeParse({ from: "2028-01-01", to: "2028-12-31" }).success).toBe(true);
+
+    const tooLong = exportRangeSchema.safeParse({ from: "2028-01-01", to: "2029-01-01" });
+    expect(tooLong.error?.issues[0]?.message).toBe("invalidRange");
+    const backwards = exportRangeSchema.safeParse({ from: "2028-02-01", to: "2028-01-31" });
+    expect(backwards.error?.issues[0]?.message).toBe("invalidRange");
+    expect(exportRangeSchema.safeParse({ from: "2028-02-30", to: "2028-03-01" }).success).toBe(false);
   });
 });

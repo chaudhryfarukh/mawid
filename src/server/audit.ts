@@ -1,9 +1,12 @@
 import "server-only";
 import { desc, eq } from "drizzle-orm";
+import type { SessionContext } from "./auth";
 import { db, type Database, type Transaction } from "./db";
 import { auditLog } from "./schema";
 
 export type Actor = { kind: "staff"; staffId: string; name: string } | { kind: "patient" };
+
+export const actorOf = (session: SessionContext): Actor => ({ kind: "staff", staffId: session.staff.id, name: session.staff.name });
 
 /** Patients act through their signed link and have no account to name. */
 export const PATIENT: Actor = { kind: "patient" };
@@ -19,7 +22,8 @@ export type AuditEntry =
   | { action: "practitioner.created" | "practitioner.updated"; details: { name: Names } }
   | { action: "hours.replaced"; details: { practitioner: Names } }
   | { action: "time_off.added" | "time_off.removed"; details: { practitioner: Names | null; from: string; to: string; reason: string } }
-  | { action: "booking_rules.updated"; details: { slotIntervalMinutes: number; minNoticeMinutes: number; maxAdvanceDays: number } };
+  | { action: "booking_rules.updated"; details: { slotIntervalMinutes: number; minNoticeMinutes: number; maxAdvanceDays: number } }
+  | { action: "appointments.exported"; details: { from: string; to: string; count: number } };
 
 export type AuditAction = AuditEntry["action"];
 

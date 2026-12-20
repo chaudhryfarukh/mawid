@@ -1,17 +1,30 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { formatDateTime } from "@/i18n/format";
+import { connection } from "next/server";
+import { Field, inputClass, secondaryButtonClass } from "@/components/form";
+import { fill, formatDateTime, zoneLabel } from "@/i18n/format";
 import { localeAndMessages } from "@/i18n/server";
+import { addDays, todayIn, type CivilDate } from "@/lib/time";
 import { recentActivity } from "@/server/audit";
 import { requireSession } from "@/server/session";
 import { saveBookingRules } from "../../actions";
 import { describeActivity } from "./activity";
 import { SettingsForm } from "./settings-form";
 
+/** First and last day of the month containing `date`. */
+function monthOf(date: CivilDate): { first: CivilDate; last: CivilDate } {
+  const first = `${date.slice(0, 8)}01`;
+  const nextFirst = `${addDays(first, 32).slice(0, 8)}01`;
+  return { first, last: addDays(nextFirst, -1) };
+}
+
 export default async function SettingsPage() {
   const { locale, m } = await localeAndMessages();
   const { clinic, staff } = await requireSession(locale);
   if (staff.role !== "owner") redirect(`/${locale}/admin`);
+  await connection();
+  const now = new Date();
+  const month = monthOf(todayIn(clinic.timeZone, now));
   const activity = await recentActivity(clinic.id);
 
   return (
@@ -38,6 +51,27 @@ export default async function SettingsPage() {
           }}
         />
       </div>
+
+      <section aria-labelledby="export" className="space-y-3">
+        <div className="space-y-1">
+          <h2 id="export" className="text-lg font-semibold">
+            {m.export.title}
+          </h2>
+          <p className="max-w-2xl text-sm text-muted">{fill(m.export.hint, { zone: zoneLabel(clinic.timeZone, locale, now) })}</p>
+        </div>
+        {/* A plain GET form: the browser downloads the file and stays on this page. */}
+        <form method="get" action={`/${locale}/admin/export`} className="flex flex-wrap items-end gap-4">
+          <Field id="export-from" label={m.export.from}>
+            {(aria) => <input {...aria} type="date" name="from" required defaultValue={month.first} className={inputClass} />}
+          </Field>
+          <Field id="export-to" label={m.export.to}>
+            {(aria) => <input {...aria} type="date" name="to" required defaultValue={month.last} className={inputClass} />}
+          </Field>
+          <button type="submit" className={secondaryButtonClass}>
+            {m.export.download}
+          </button>
+        </form>
+      </section>
 
       <section aria-labelledby="activity" className="space-y-3">
         <div className="space-y-1">

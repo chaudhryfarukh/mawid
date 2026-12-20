@@ -41,3 +41,32 @@ test("cancelled appointments are hidden until asked for", async ({ page }) => {
   await expect(page).toHaveURL(/status=cancelled/);
   for (const status of await page.locator("tbody td:last-child").allTextContents()) expect(status).toBe("Cancelled");
 });
+
+test("the week view shows one practitioner's week and links back to each day", async ({ page }) => {
+  await signIn(page, "owner@bustan-dental.example");
+  await page.getByRole("navigation", { name: "Calendar view" }).getByRole("link", { name: "Week" }).click();
+  await expect(page).toHaveURL(/\/en\/admin\/week\?date=/);
+
+  const calendar = page.getByRole("region", { name: "Week calendar" });
+  // Saudi weeks start on Sunday.
+  const headers = calendar.locator("a[aria-label]");
+  await expect(headers).toHaveCount(7);
+  await expect(headers.first()).toHaveAttribute("aria-label", /^Sunday/);
+
+  const people = page.getByRole("navigation", { name: "Practitioner" });
+  await people.getByRole("link", { name: "Dr. Faisal Al-Harbi" }).click();
+  await expect(people.getByRole("link", { name: "Dr. Faisal Al-Harbi" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { name: "Appointments this week" })).toBeVisible();
+
+  const title = await page.getByRole("heading", { level: 1 }).textContent();
+  await page.getByRole("link", { name: "Next week" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(title!);
+  await expect(page).toHaveURL(/practitioner=/);
+
+  await headers.nth(3).click();
+  await expect(page).toHaveURL(/\/en\/admin\?date=\d{4}-\d{2}-\d{2}$/);
+  await expect(page.getByRole("navigation", { name: "Calendar view" }).getByRole("link", { name: "Day" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+});

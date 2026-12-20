@@ -45,6 +45,11 @@ export function formatDay(date: CivilDate, locale: Locale, style: "long" | "shor
   return dtf(locale, "UTC", options).format(civilInstant(date));
 }
 
+/** "December 20 – 26, 2026", with Intl deciding which parts the two ends share. */
+export function formatDayRange(from: CivilDate, to: CivilDate, locale: Locale): string {
+  return dtf(locale, "UTC", { day: "numeric", month: "long", year: "numeric" }).formatRange(civilInstant(from), civilInstant(to));
+}
+
 export function dayParts(date: CivilDate, locale: Locale) {
   const instant = civilInstant(date);
   return {

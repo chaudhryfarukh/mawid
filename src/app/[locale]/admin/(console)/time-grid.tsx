@@ -37,12 +37,15 @@ export interface GridColumn {
 export function TimeGrid({
   columns,
   label,
+  columnWidth = "11rem",
   timeZone,
   locale,
   m,
 }: {
   columns: GridColumn[];
   label: string;
+  /** Minimum column width; the grid scrolls sideways below it. */
+  columnWidth?: string;
   timeZone: string;
   locale: Locale;
   m: Messages;
@@ -70,7 +73,7 @@ export function TimeGrid({
 
   return (
     <div className="overflow-x-auto rounded-xl border border-line bg-white" role="region" aria-label={label} tabIndex={0}>
-      <div className="grid min-w-max" style={{ gridTemplateColumns: `4rem repeat(${columns.length}, minmax(11rem, 1fr))` }}>
+      <div className="grid min-w-max" style={{ gridTemplateColumns: `4rem repeat(${columns.length}, minmax(${columnWidth}, 1fr))` }}>
         <div className="sticky top-0 border-b border-line bg-white" />
         {columns.map((c) => (
           <div key={c.key} className="border-b border-s border-line px-3 py-2 text-sm font-semibold">

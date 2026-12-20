@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { negotiateLocale } from "./config";
-import { dayParts, fill, firstDayOfWeek, formatDay, formatMinutes, formatPrice, formatTime, plural, weekdayName } from "./format";
+import { dayParts, fill, firstDayOfWeek, formatDay, formatDayRange, formatMinutes, formatPrice, formatTime, plural, weekdayName } from "./format";
 import { ar } from "./messages/ar";
 import { en } from "./messages/en";
 
@@ -17,6 +17,13 @@ describe("formatting", () => {
     expect(formatDay("2026-01-04", "en")).toBe("Sunday, January 4, 2026");
     expect(formatDay("2026-01-04", "ar")).toBe("الأحد، ٤ يناير ٢٠٢٦");
     expect(dayParts("2026-12-31", "en")).toEqual({ weekday: "Thu", day: "31", month: "Dec" });
+  });
+
+  it("collapses the shared parts of a week's date range", () => {
+    // ICU puts thin spaces around the dash.
+    expect(formatDayRange("2026-12-20", "2026-12-26", "en")).toBe("December 20\u2009–\u200926, 2026");
+    expect(formatDayRange("2026-12-20", "2026-12-26", "ar")).toBe("٢٠–٢٦ ديسمبر ٢٠٢٦");
+    expect(formatDayRange("2026-12-27", "2027-01-02", "en")).toBe("December 27, 2026\u2009–\u2009January 2, 2027");
   });
 
   it("stays on the Gregorian calendar in Arabic", () => {

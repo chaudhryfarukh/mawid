@@ -56,6 +56,11 @@ export function weekdayOf(date: CivilDate): number {
   return new Date(civilToUtcMs(date)).getUTCDay();
 }
 
+/** The first day of the week containing `date`, for a week starting on `firstDay` (0 = Sunday). */
+export function startOfWeek(date: CivilDate, firstDay: number): CivilDate {
+  return addDays(date, -((weekdayOf(date) - firstDay + 7) % 7));
+}
+
 export function daysBetween(from: CivilDate, to: CivilDate): number {
   return Math.round((civilToUtcMs(to) - civilToUtcMs(from)) / DAY);
 }

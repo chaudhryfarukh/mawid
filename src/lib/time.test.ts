@@ -7,6 +7,7 @@ import {
   isValidTimeZone,
   isWallTime,
   offsetMinutes,
+  startOfWeek,
   todayIn,
   weekdayOf,
   zonedToInstant,
@@ -39,6 +40,16 @@ describe("civil dates", () => {
   it("numbers weekdays from Sunday", () => {
     expect(weekdayOf("2026-12-20")).toBe(0);
     expect(weekdayOf("2026-12-25")).toBe(5);
+  });
+
+  it("finds the start of the week for any first day", () => {
+    // Thursday 2026-12-24.
+    expect(startOfWeek("2026-12-24", 0)).toBe("2026-12-20");
+    expect(startOfWeek("2026-12-24", 1)).toBe("2026-12-21");
+    expect(startOfWeek("2026-12-24", 6)).toBe("2026-12-19");
+    expect(startOfWeek("2026-12-20", 0)).toBe("2026-12-20");
+    // A Saturday-first week that crosses the new year.
+    expect(startOfWeek("2027-01-01", 6)).toBe("2026-12-26");
   });
 });
 

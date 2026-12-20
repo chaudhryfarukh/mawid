@@ -17,6 +17,7 @@ import {
   weeklyHoursSchema,
 } from "@/lib/validation";
 import { authenticate } from "@/server/auth";
+import type { Actor } from "@/server/audit";
 import { cancelAppointment, recordAttendance, type Attendance } from "@/server/booking";
 import {
   addTimeOff,
@@ -30,6 +31,7 @@ import {
 import { env } from "@/server/env";
 import { check, consume, limits } from "@/server/limits";
 import { log } from "@/server/log";
+import type { SessionContext } from "@/server/auth";
 import { endSession, getSession, startSession } from "@/server/session";
 
 /*
@@ -56,6 +58,8 @@ async function staffSession(locale: Locale) {
   if (!session) redirect(`/${locale}/admin/login`);
   return session;
 }
+
+const actorOf = (session: SessionContext): Actor => ({ kind: "staff", staffId: session.staff.id, name: session.staff.name });
 
 async function ownerSession(locale: Locale) {
   const session = await staffSession(locale);
@@ -102,13 +106,13 @@ export async function signOut(localeParam: string): Promise<void> {
 
 export async function cancelAsStaff(localeParam: string, appointmentId: string): Promise<void> {
   const session = await staffSession(asLocale(localeParam));
-  await cancelAppointment(session.clinic.id, appointmentId, "staff");
+  await cancelAppointment(session.clinic.id, appointmentId, actorOf(session));
   refresh();
 }
 
 export async function markAttendance(localeParam: string, appointmentId: string, status: Attendance): Promise<void> {
   const session = await staffSession(asLocale(localeParam));
-  await recordAttendance(session.clinic.id, appointmentId, status);
+  await recordAttendance(session.clinic.id, appointmentId, status, actorOf(session));
   refresh();
 }
 
@@ -133,9 +137,9 @@ export async function saveService(
   if (!parsed.success) return invalid(parsed.error);
 
   if (serviceId) {
-    if (!(await updateService(session.clinic.id, serviceId, parsed.data))) return { error: "generic" };
+    if (!(await updateService(session.clinic.id, serviceId, parsed.data, actorOf(session)))) return { error: "generic" };
   } else {
-    await createService(session.clinic.id, parsed.data);
+    await createService(session.clinic.id, parsed.data, actorOf(session));
   }
   redirect(`/${locale}/admin/services`);
 }
@@ -160,7 +164,7 @@ export async function savePractitionerProfile(
   });
   if (!parsed.success) return invalid(parsed.error);
 
-  const id = await savePractitioner(session.clinic.id, practitionerId, parsed.data);
+  const id = await savePractitioner(session.clinic.id, practitionerId, parsed.data, actorOf(session));
   if (!id) return { error: "generic" };
   if (!practitionerId) redirect(`/${locale}/admin/practitioners/${id}`);
   refresh();
@@ -197,7 +201,7 @@ export async function saveHours(
     return { fields };
   }
 
-  if (!(await replaceWorkingHours(session.clinic.id, practitionerId, parsed.data))) return { error: "generic" };
+  if (!(await replaceWorkingHours(session.clinic.id, practitionerId, parsed.data, actorOf(session)))) return { error: "generic" };
   refresh();
   return { ok: true };
 }
@@ -216,12 +220,16 @@ export async function addTimeOffEntry(localeParam: string, _prev: FormState, for
 
   const { timeZone } = session.clinic;
   const { practitionerId, startDate, startTime, endDate, endTime, reason } = parsed.data;
-  const id = await addTimeOff(session.clinic.id, {
-    practitionerId,
-    startsAt: zonedToInstant(startDate, startTime, timeZone),
-    endsAt: zonedToInstant(endDate, endTime, timeZone),
-    reason,
-  });
+  const id = await addTimeOff(
+    session.clinic.id,
+    {
+      practitionerId,
+      startsAt: zonedToInstant(startDate, startTime, timeZone),
+      endsAt: zonedToInstant(endDate, endTime, timeZone),
+      reason,
+    },
+    actorOf(session),
+  );
   if (!id) return { error: "unknownPractitioner" };
   refresh();
   return { ok: true };
@@ -229,7 +237,7 @@ export async function addTimeOffEntry(localeParam: string, _prev: FormState, for
 
 export async function removeTimeOff(localeParam: string, timeOffId: string): Promise<void> {
   const session = await staffSession(asLocale(localeParam));
-  await deleteTimeOff(session.clinic.id, timeOffId);
+  await deleteTimeOff(session.clinic.id, timeOffId, actorOf(session));
   refresh();
 }
 
@@ -244,7 +252,7 @@ export async function saveBookingRules(localeParam: string, _prev: FormState, fo
   });
   if (!parsed.success) return invalid(parsed.error);
 
-  await updateBookingRules(session.clinic.id, parsed.data);
+  await updateBookingRules(session.clinic.id, parsed.data, actorOf(session));
   refresh();
   return { ok: true };
 }

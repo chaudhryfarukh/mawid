@@ -4,7 +4,7 @@ import { cancelAppointment, createBooking } from "@/server/booking";
 import { closeDb, db } from "@/server/db";
 import { weekSchedule } from "@/server/schedule";
 import { practitioners, timeOff, workingHours } from "@/server/schema";
-import { bookingFor, makeClinic, resetDb, type ClinicFixture } from "./fixtures";
+import { bookingFor, makeClinic, resetDb, staffActor, type ClinicFixture } from "./fixtures";
 
 const NOW = new Date("2030-01-01T00:00:00Z");
 // Sunday 2030-01-06 to Saturday 2030-01-12.
@@ -61,7 +61,7 @@ describe("weekSchedule", () => {
 
   it("leaves cancelled appointments out", async () => {
     const a = await book("2030-01-06", "10:00");
-    await cancelAppointment(f.clinic.id, a.id, "staff", NOW);
+    await cancelAppointment(f.clinic.id, a.id, await staffActor(f.clinic.id), NOW);
     const week = await weekSchedule(f.clinic, WEEK, f.practitionerId);
     expect(week.days[0]!.appointments).toEqual([]);
   });

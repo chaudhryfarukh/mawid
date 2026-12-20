@@ -70,3 +70,27 @@ test("the week view shows one practitioner's week and links back to each day", a
     "page",
   );
 });
+
+test("the owner sees front-desk changes under recent activity in settings", async ({ page }) => {
+  await signIn(page, "reception@bustan-dental.example");
+  await page.goto("/en/admin/time-off");
+  // Far past the booking horizon, so no other test loses a slot to it.
+  const day = addDays(todayIn("Asia/Riyadh", new Date()), 400);
+  await page.getByLabel("Who").selectOption({ label: "Dr. Faisal Al-Harbi" });
+  await page.getByLabel("Start date").fill(day);
+  await page.getByLabel("End date").fill(day);
+  await page.getByLabel("Reason").fill("Training course");
+  await page.getByRole("button", { name: "Add time off" }).click();
+  const entry = page.getByRole("listitem").filter({ hasText: "Training course" });
+  await expect(entry).toBeVisible();
+  await entry.getByRole("button", { name: "Remove" }).click();
+  await expect(entry).toHaveCount(0);
+
+  await page.context().clearCookies();
+  await signIn(page, "owner@bustan-dental.example");
+  await page.goto("/en/admin/settings");
+  const rows = page.getByRole("region", { name: "Recent activity" }).getByRole("row");
+  await expect(rows.nth(1)).toContainText("Majed Al-Otaibi");
+  await expect(rows.nth(1)).toContainText("Removed time off for Dr. Faisal Al-Harbi");
+  await expect(rows.nth(2)).toContainText("Added time off for Dr. Faisal Al-Harbi");
+});

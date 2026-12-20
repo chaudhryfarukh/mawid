@@ -11,12 +11,15 @@ import {
   workingHours,
   type Clinic,
 } from "@/server/schema";
+import type { Actor } from "@/server/audit";
 import type { BookingRequest } from "@/server/booking";
+
+export { PATIENT } from "@/server/audit";
 
 export async function resetDb() {
   await db().execute(sql`
     truncate table appointments, time_off, working_hours, practitioner_services,
-      services, practitioners, sessions, staff, clinics, rate_limits restart identity cascade
+      services, practitioners, audit_log, sessions, staff, clinics, rate_limits restart identity cascade
   `);
 }
 
@@ -73,6 +76,15 @@ export async function makeStaff(clinicId: string, email: string, password: strin
     .values({ clinicId, email, name: "Nada Al-Saleh", passwordHash: await hashPassword(password), role })
     .returning();
   return row!;
+}
+
+/** A front-desk account to act as. The hash is a placeholder; this account never signs in. */
+export async function staffActor(clinicId: string, name = "Majed Al-Otaibi"): Promise<Actor> {
+  const [row] = await db()
+    .insert(staff)
+    .values({ clinicId, email: `${randomUUID()}@clinic.example`, name, passwordHash: "unused", role: "staff" })
+    .returning();
+  return { kind: "staff", staffId: row!.id, name: row!.name };
 }
 
 export function bookingFor(f: ClinicFixture, startsAt: Date, overrides: Partial<BookingRequest> = {}): BookingRequest {

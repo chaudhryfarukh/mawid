@@ -6,17 +6,20 @@ import { availabilityFor, cancelAppointment, createBooking, recordAttendance } f
 import { closeDb, db, pgErrorCode } from "@/server/db";
 import { daySchedule } from "@/server/schedule";
 import { appointments, type Appointment } from "@/server/schema";
-import { bookingFor, makeClinic, resetDb, type ClinicFixture } from "./fixtures";
+import type { Actor } from "@/server/audit";
+import { bookingFor, makeClinic, PATIENT, resetDb, staffActor, type ClinicFixture } from "./fixtures";
 
 const DAY = "2030-01-06";
 const BOOKED_AT = new Date("2030-01-01T00:00:00Z");
 const at = (time: string) => zonedToInstant(DAY, time, "Asia/Riyadh");
 
 let f: ClinicFixture;
+let nada: Actor;
 
 beforeEach(async () => {
   await resetDb();
   f = await makeClinic("riyadh-test");
+  nada = await staffActor(f.clinic.id, "Nada Al-Saleh");
 });
 
 afterAll(closeDb);
@@ -34,31 +37,31 @@ describe("recordAttendance", () => {
     const a = await book("10:00");
     const during = at("10:10");
 
-    expect(await recordAttendance(f.clinic.id, a.id, "completed", during)).toBe("updated");
+    expect(await recordAttendance(f.clinic.id, a.id, "completed", nada, during)).toBe("updated");
     expect(await statusOf(a.id)).toBe("completed");
-    expect(await recordAttendance(f.clinic.id, a.id, "no_show", during)).toBe("updated");
+    expect(await recordAttendance(f.clinic.id, a.id, "no_show", nada, during)).toBe("updated");
     expect(await statusOf(a.id)).toBe("no_show");
-    expect(await recordAttendance(f.clinic.id, a.id, "booked", during)).toBe("updated");
+    expect(await recordAttendance(f.clinic.id, a.id, "booked", nada, during)).toBe("updated");
     expect(await statusOf(a.id)).toBe("booked");
   });
 
   it("refuses before the appointment starts", async () => {
     const a = await book("10:00");
-    expect(await recordAttendance(f.clinic.id, a.id, "no_show", at("09:59"))).toBe("not_started");
+    expect(await recordAttendance(f.clinic.id, a.id, "no_show", nada, at("09:59"))).toBe("not_started");
     expect(await statusOf(a.id)).toBe("booked");
   });
 
   it("leaves cancelled appointments alone", async () => {
     const a = await book("10:00");
-    await cancelAppointment(f.clinic.id, a.id, "patient", BOOKED_AT);
-    expect(await recordAttendance(f.clinic.id, a.id, "completed", at("10:10"))).toBe("cancelled");
+    await cancelAppointment(f.clinic.id, a.id, PATIENT, BOOKED_AT);
+    expect(await recordAttendance(f.clinic.id, a.id, "completed", nada, at("10:10"))).toBe("cancelled");
     expect(await statusOf(a.id)).toBe("cancelled");
   });
 
   it("does not touch another clinic's appointment", async () => {
     const other = await makeClinic("toronto-test", "America/Toronto", "CA");
     const a = await book("10:00");
-    expect(await recordAttendance(other.clinic.id, a.id, "completed", at("10:10"))).toBe("not_found");
+    expect(await recordAttendance(other.clinic.id, a.id, "completed", nada, at("10:10"))).toBe("not_found");
   });
 });
 
@@ -66,7 +69,7 @@ describe("a completed or no-show visit still holds its time", () => {
   it("is not offered again and cannot be booked over", async () => {
     const a = await book("10:00");
     // Marked completed ten minutes in; the rest of the half hour is still the practitioner's.
-    await recordAttendance(f.clinic.id, a.id, "completed", at("10:10"));
+    await recordAttendance(f.clinic.id, a.id, "completed", nada, at("10:10"));
 
     const [day] = (await availabilityFor(f.clinic, {
       serviceId: f.serviceId,
@@ -81,7 +84,7 @@ describe("a completed or no-show visit still holds its time", () => {
 
   it("is enforced by the exclusion constraint itself", async () => {
     const a = await book("10:00");
-    await recordAttendance(f.clinic.id, a.id, "no_show", at("10:10"));
+    await recordAttendance(f.clinic.id, a.id, "no_show", nada, at("10:10"));
 
     const insert = db()
       .insert(appointments)
@@ -106,8 +109,8 @@ describe("daySchedule", () => {
   it("lists cancellations for the agenda but keeps them off the practitioner's column", async () => {
     const kept = await book("10:00");
     const dropped = await book("12:00");
-    await cancelAppointment(f.clinic.id, dropped.id, "staff", BOOKED_AT);
-    await recordAttendance(f.clinic.id, kept.id, "completed", at("10:10"));
+    await cancelAppointment(f.clinic.id, dropped.id, nada, BOOKED_AT);
+    await recordAttendance(f.clinic.id, kept.id, "completed", nada, at("10:10"));
 
     const schedule = await daySchedule(f.clinic, DAY);
     expect(schedule.appointments.map((a) => [a.id, a.status])).toEqual([

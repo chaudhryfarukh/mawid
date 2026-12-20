@@ -10,6 +10,7 @@ import type { Locale } from "@/i18n/config";
 import { clientAddress } from "@/lib/rate-limit";
 import { signAppointmentToken, verifyAppointmentToken } from "@/lib/tokens";
 import { bookingSchema, fieldErrors, HONEYPOT_FIELD } from "@/lib/validation";
+import { PATIENT } from "@/server/audit";
 import { cancelAppointment, createBooking, rescheduleAppointment } from "@/server/booking";
 import { findClinicBySlug } from "@/server/clinics";
 import { env } from "@/server/env";
@@ -88,7 +89,7 @@ export async function cancelByPatient(slug: string, token: string, _prev: Cancel
   const appointmentId = verifyAppointmentToken(token, env().APP_SECRET);
   if (!clinic || !appointmentId) return {};
 
-  const result = await cancelAppointment(clinic.id, appointmentId, "patient");
+  const result = await cancelAppointment(clinic.id, appointmentId, PATIENT);
   refresh();
   switch (result) {
     case "cancelled":

@@ -6,7 +6,7 @@ import { closeDb } from "@/server/db";
 import { sendConfirmation } from "@/server/mail/confirmations";
 import type { Mailer, Message } from "@/server/mail/mailer";
 import type { Appointment } from "@/server/schema";
-import { bookingFor, makeClinic, resetDb, type ClinicFixture } from "./fixtures";
+import { bookingFor, makeClinic, PATIENT, resetDb, type ClinicFixture } from "./fixtures";
 
 const NOW = new Date("2030-01-01T00:00:00Z");
 const at = (time: string) => zonedToInstant("2030-01-06", time, "Asia/Riyadh");
@@ -81,7 +81,7 @@ describe("sendConfirmation", () => {
 
     const cancelled = await createBooking(f.clinic, bookingFor(f, at("12:00"), { patientEmail: "x@example.com" }), NOW);
     if (!cancelled.ok) throw new Error("setup booking failed");
-    await cancelAppointment(f.clinic.id, cancelled.appointment.id, "patient", NOW);
+    await cancelAppointment(f.clinic.id, cancelled.appointment.id, PATIENT, NOW);
     await sendConfirmation(f.clinic, cancelled.appointment.id, "booked", { mailer, now: NOW });
 
     expect(mailer.sent).toEqual([]);

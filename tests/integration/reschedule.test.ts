@@ -4,7 +4,7 @@ import { zonedToInstant } from "@/lib/time";
 import { cancelAppointment, createBooking, rescheduleAppointment, rescheduleOptions } from "@/server/booking";
 import { closeDb, db } from "@/server/db";
 import { appointments, services, type Appointment } from "@/server/schema";
-import { bookingFor, makeClinic, resetDb, type ClinicFixture } from "./fixtures";
+import { bookingFor, makeClinic, PATIENT, resetDb, type ClinicFixture } from "./fixtures";
 
 const NOW = new Date("2030-01-01T00:00:00Z");
 const DAY = "2030-01-06";
@@ -76,7 +76,7 @@ describe("rescheduleAppointment", () => {
     expect(await rescheduleAppointment(f.clinic, started.id, at("14:00"), at("10:05"))).toEqual({ ok: false, reason: "closed" });
 
     const cancelled = await book("12:00");
-    await cancelAppointment(f.clinic.id, cancelled.id, "patient", NOW);
+    await cancelAppointment(f.clinic.id, cancelled.id, PATIENT, NOW);
     expect(await rescheduleAppointment(f.clinic, cancelled.id, at("14:00"), NOW)).toEqual({ ok: false, reason: "closed" });
   });
 

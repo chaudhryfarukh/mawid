@@ -5,7 +5,7 @@ import { zonedToInstant } from "@/lib/time";
 import { availabilityFor, cancelAppointment, createBooking } from "@/server/booking";
 import { closeDb, db, pool } from "@/server/db";
 import { appointments, timeOff } from "@/server/schema";
-import { bookingFor, makeClinic, resetDb, type ClinicFixture } from "./fixtures";
+import { bookingFor, makeClinic, PATIENT, resetDb, staffActor, type ClinicFixture } from "./fixtures";
 
 const NOW = new Date("2030-01-01T00:00:00Z");
 const DAY = "2030-01-06";
@@ -61,7 +61,7 @@ describe("createBooking", () => {
   it("frees the slot again once the appointment is cancelled", async () => {
     const first = await createBooking(f.clinic, bookingFor(f, at("10:00")), NOW);
     if (!first.ok) throw new Error("setup booking failed");
-    expect(await cancelAppointment(f.clinic.id, first.appointment.id, "patient", NOW)).toBe("cancelled");
+    expect(await cancelAppointment(f.clinic.id, first.appointment.id, PATIENT, NOW)).toBe("cancelled");
     expect((await createBooking(f.clinic, bookingFor(f, at("10:00")), NOW)).ok).toBe(true);
   });
 
@@ -145,10 +145,11 @@ describe("cancelAppointment", () => {
     const booked = await createBooking(f.clinic, bookingFor(f, at("10:00")), NOW);
     if (!booked.ok) throw new Error("setup booking failed");
     const afterStart = at("10:05");
+    const staff = await staffActor(f.clinic.id);
 
-    expect(await cancelAppointment(f.clinic.id, booked.appointment.id, "patient", afterStart)).toBe("too_late");
-    expect(await cancelAppointment(f.clinic.id, booked.appointment.id, "staff", afterStart)).toBe("cancelled");
-    expect(await cancelAppointment(f.clinic.id, booked.appointment.id, "staff", afterStart)).toBe("already_cancelled");
+    expect(await cancelAppointment(f.clinic.id, booked.appointment.id, PATIENT, afterStart)).toBe("too_late");
+    expect(await cancelAppointment(f.clinic.id, booked.appointment.id, staff, afterStart)).toBe("cancelled");
+    expect(await cancelAppointment(f.clinic.id, booked.appointment.id, staff, afterStart)).toBe("already_cancelled");
 
     const [row] = await db()
       .select({ status: appointments.status, cancelledAt: appointments.cancelledAt })

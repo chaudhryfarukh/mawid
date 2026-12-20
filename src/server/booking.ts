@@ -3,6 +3,7 @@ import { and, eq, gt, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { availableSlots, isBookable, type BookingRules, type DayAvailability, type Interval } from "@/lib/availability";
 import { newReference } from "@/lib/reference";
 import { addDays, addMinutes, instantToCivil, zonedToInstant, type CivilDate } from "@/lib/time";
+import { audit, PATIENT, type Actor } from "./audit";
 import { db, pgConstraint, pgErrorCode, type Transaction } from "./db";
 import { log } from "./log";
 import {
@@ -313,7 +314,7 @@ export async function rescheduleAppointment(
       // no moment where the patient holds both slots or neither. The
       // constraint only compares against other rows, which is why moving
       // into a range that overlaps the old one is fine.
-      return tx
+      const rows = await tx
         .update(appointments)
         .set({ startsAt, endsAt, heldUntil: addMinutes(endsAt, length.bufferMinutes), revision: sql`${appointments.revision} + 1` })
         .where(
@@ -325,6 +326,13 @@ export async function rescheduleAppointment(
           ),
         )
         .returning();
+      if (rows[0]) {
+        await audit(tx, clinic.id, PATIENT, appointmentId, {
+          action: "appointment.rescheduled",
+          details: { reference: rows[0].reference, from: current.startsAt.toISOString(), to: startsAt.toISOString() },
+        });
+      }
+      return rows;
     });
     // Cancelled, or the clock passed the start, between the read and the update.
     if (!moved) return { ok: false, reason: "closed" };
@@ -356,7 +364,7 @@ export type CancelResult = "cancelled" | "already_cancelled" | "too_late" | "not
 export async function cancelAppointment(
   clinicId: string,
   appointmentId: string,
-  by: "patient" | "staff",
+  actor: Actor,
   now = new Date(),
 ): Promise<CancelResult> {
   const conditions = [
@@ -364,16 +372,22 @@ export async function cancelAppointment(
     eq(appointments.id, appointmentId),
     eq(appointments.status, "booked"),
   ];
-  if (by === "patient") conditions.push(gt(appointments.startsAt, now));
+  if (actor.kind === "patient") conditions.push(gt(appointments.startsAt, now));
 
-  const updated = await db()
-    .update(appointments)
-    .set({ status: "cancelled", cancelledAt: now })
-    .where(and(...conditions))
-    .returning({ reference: appointments.reference });
+  const updated = await db().transaction(async (tx) => {
+    const rows = await tx
+      .update(appointments)
+      .set({ status: "cancelled", cancelledAt: now })
+      .where(and(...conditions))
+      .returning({ reference: appointments.reference });
+    if (rows[0]) {
+      await audit(tx, clinicId, actor, appointmentId, { action: "appointment.cancelled", details: { reference: rows[0].reference } });
+    }
+    return rows;
+  });
 
   if (updated.length > 0) {
-    log.info("appointment cancelled", { reference: updated[0]!.reference, by });
+    log.info("appointment cancelled", { reference: updated[0]!.reference, by: actor.kind });
     return "cancelled";
   }
 
@@ -398,20 +412,30 @@ export async function recordAttendance(
   clinicId: string,
   appointmentId: string,
   status: Attendance,
+  actor: Actor,
   now = new Date(),
 ): Promise<AttendanceResult> {
-  const updated = await db()
-    .update(appointments)
-    .set({ status })
-    .where(
-      and(
-        eq(appointments.clinicId, clinicId),
-        eq(appointments.id, appointmentId),
-        ne(appointments.status, "cancelled"),
-        lte(appointments.startsAt, now),
-      ),
-    )
-    .returning({ reference: appointments.reference });
+  const updated = await db().transaction(async (tx) => {
+    const rows = await tx
+      .update(appointments)
+      .set({ status })
+      .where(
+        and(
+          eq(appointments.clinicId, clinicId),
+          eq(appointments.id, appointmentId),
+          ne(appointments.status, "cancelled"),
+          lte(appointments.startsAt, now),
+        ),
+      )
+      .returning({ reference: appointments.reference });
+    if (rows[0]) {
+      await audit(tx, clinicId, actor, appointmentId, {
+        action: "appointment.status_changed",
+        details: { reference: rows[0].reference, status },
+      });
+    }
+    return rows;
+  });
 
   if (updated.length > 0) {
     log.info("attendance recorded", { reference: updated[0]!.reference, status });

@@ -15,18 +15,23 @@ import {
 import { closeDb, db, pgErrorCode } from "@/server/db";
 import { daySchedule } from "@/server/schedule";
 import { appointments, services } from "@/server/schema";
-import { bookingFor, makeClinic, resetDb, type ClinicFixture } from "./fixtures";
+import type { Actor } from "@/server/audit";
+import { bookingFor, makeClinic, resetDb, staffActor, type ClinicFixture } from "./fixtures";
 
 const NOW = new Date("2030-01-01T00:00:00Z");
 const riyadhAt = (time: string) => zonedToInstant("2030-01-06", time, "Asia/Riyadh");
 
 let riyadh: ClinicFixture;
 let toronto: ClinicFixture;
+let riyadhDesk: Actor;
+let torontoDesk: Actor;
 
 beforeEach(async () => {
   await resetDb();
   riyadh = await makeClinic("riyadh-test");
   toronto = await makeClinic("toronto-test", "America/Toronto", "CA");
+  riyadhDesk = await staffActor(riyadh.clinic.id);
+  torontoDesk = await staffActor(toronto.clinic.id);
 });
 
 afterAll(closeDb);
@@ -50,7 +55,7 @@ describe("public booking is scoped to the clinic in the URL", () => {
     if (!booked.ok) throw new Error("setup booking failed");
 
     expect(await findAppointment(toronto.clinic.id, booked.appointment.id)).toBeNull();
-    expect(await cancelAppointment(toronto.clinic.id, booked.appointment.id, "staff", NOW)).toBe("not_found");
+    expect(await cancelAppointment(toronto.clinic.id, booked.appointment.id, torontoDesk, NOW)).toBe("not_found");
     const [row] = await db().select().from(appointments).where(eq(appointments.id, booked.appointment.id));
     expect(row!.status).toBe("booked");
   });
@@ -75,7 +80,7 @@ describe("staff operations are scoped to the session's clinic", () => {
       bufferMinutes: 0,
       priceMinor: 0,
       active: false,
-    });
+    }, riyadhDesk);
     expect(changed).toBe(false);
     const [row] = await db().select().from(services).where(eq(services.id, toronto.serviceId));
     expect(row!.nameEn).toBe("Checkup");
@@ -90,7 +95,7 @@ describe("staff operations are scoped to the session's clinic", () => {
       titleAr: "",
       active: true,
       serviceIds: [riyadh.serviceId, toronto.serviceId],
-    });
+    }, riyadhDesk);
     const saved = await getPractitioner(riyadh.clinic.id, id!);
     expect(saved!.serviceIds).toEqual([riyadh.serviceId]);
   });
@@ -105,9 +110,9 @@ describe("staff operations are scoped to the session's clinic", () => {
         titleAr: "",
         active: true,
         serviceIds: [],
-      }),
+      }, riyadhDesk),
     ).toBeNull();
-    expect(await replaceWorkingHours(riyadh.clinic.id, toronto.practitionerId, [])).toBe(false);
+    expect(await replaceWorkingHours(riyadh.clinic.id, toronto.practitionerId, [], riyadhDesk)).toBe(false);
     expect((await getPractitioner(toronto.clinic.id, toronto.practitionerId))!.workingHours).toHaveLength(7);
   });
 
@@ -117,12 +122,12 @@ describe("staff operations are scoped to the session's clinic", () => {
       startsAt: riyadhAt("09:00"),
       endsAt: riyadhAt("10:00"),
       reason: "",
-    });
+    }, riyadhDesk);
     expect(foreign).toBeNull();
 
-    const own = await addTimeOff(toronto.clinic.id, { practitionerId: null, startsAt: NOW, endsAt: new Date(NOW.getTime() + 3_600_000), reason: "" });
-    expect(await deleteTimeOff(riyadh.clinic.id, own!)).toBe(false);
-    expect(await deleteTimeOff(toronto.clinic.id, own!)).toBe(true);
+    const own = await addTimeOff(toronto.clinic.id, { practitionerId: null, startsAt: NOW, endsAt: new Date(NOW.getTime() + 3_600_000), reason: "" }, torontoDesk);
+    expect(await deleteTimeOff(riyadh.clinic.id, own!, riyadhDesk)).toBe(false);
+    expect(await deleteTimeOff(toronto.clinic.id, own!, torontoDesk)).toBe(true);
   });
 
   it("shows each clinic only its own appointments in the day view", async () => {

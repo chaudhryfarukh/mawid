@@ -1,0 +1,125 @@
+import Link from "next/link";
+import type { Locale } from "@/i18n/config";
+import { formatTime } from "@/i18n/format";
+import type { Messages } from "@/i18n/messages";
+import { instantToCivil, wallTimeToMinutes } from "@/lib/time";
+import type { daySchedule } from "@/server/schedule";
+
+type Schedule = Awaited<ReturnType<typeof daySchedule>>;
+
+const HOUR_REM = 5;
+const remFor = (minutes: number) => `${(minutes / 60) * HOUR_REM}rem`;
+
+/**
+ * One column per practitioner, positioned in clinic-local minutes. Visual
+ * only on wide screens; the agenda table next to it carries the same data
+ * for small screens and assistive tech.
+ */
+export function DayCalendar({
+  schedule,
+  timeZone,
+  locale,
+  m,
+}: {
+  schedule: Schedule;
+  timeZone: string;
+  locale: Locale;
+  m: Messages;
+}) {
+  const ar = locale === "ar";
+  const { date } = schedule;
+
+  // Minutes since local midnight, clamped to this day.
+  const minuteOf = (instant: Date) => {
+    if (instant <= schedule.dayStart) return 0;
+    if (instant >= schedule.dayEnd) return 24 * 60;
+    const local = instantToCivil(instant, timeZone);
+    return local.date === date ? wallTimeToMinutes(local.time) : 24 * 60;
+  };
+
+  const marks = schedule.columns.flatMap((c) => [
+    ...c.hours.flatMap((h) => [wallTimeToMinutes(h.start), wallTimeToMinutes(h.end)]),
+    ...c.appointments.flatMap((a) => [minuteOf(a.start), minuteOf(a.end)]),
+  ]);
+  const first = Math.floor((marks.length ? Math.min(...marks) : 8 * 60) / 60) * 60;
+  const last = Math.ceil((marks.length ? Math.max(...marks) : 18 * 60) / 60) * 60;
+  const hours = Array.from({ length: (last - first) / 60 }, (_, i) => first + i * 60);
+  const height = remFor(last - first);
+  const top = (minute: number) => remFor(Math.max(minute, first) - first);
+  const span = (from: number, to: number) => remFor(Math.max(Math.min(to, last) - Math.max(from, first), 0));
+
+  return (
+    <div className="overflow-x-auto rounded-xl border border-line bg-white" role="region" aria-label={m.schedule.calendarLabel} tabIndex={0}>
+      <div
+        className="grid min-w-max"
+        style={{ gridTemplateColumns: `4rem repeat(${schedule.columns.length}, minmax(11rem, 1fr))` }}
+      >
+        <div className="sticky top-0 border-b border-line bg-white" />
+        {schedule.columns.map((c) => (
+          <div key={c.id} className="border-b border-s border-line px-3 py-2 text-sm font-semibold">
+            {ar ? c.nameAr : c.nameEn}
+          </div>
+        ))}
+
+        <div className="relative" style={{ height }} aria-hidden>
+          {hours.map((h) => (
+            <span key={h} className="absolute end-2 mt-1 text-xs text-muted tabular-nums" style={{ top: top(h) }}>
+              {formatTime(new Date(Date.UTC(2000, 0, 1, h / 60)), locale, "UTC")}
+            </span>
+          ))}
+        </div>
+
+        {schedule.columns.map((c) => (
+          <div
+            key={c.id}
+            className="relative border-s border-line bg-[repeating-linear-gradient(135deg,var(--color-stone-100)_0_6px,var(--color-stone-50)_6px_12px)]"
+            style={{ height }}
+          >
+            {c.hours.map((h) => (
+              <div
+                key={h.start}
+                className="absolute inset-x-0 bg-white"
+                style={{ top: top(wallTimeToMinutes(h.start)), height: span(wallTimeToMinutes(h.start), wallTimeToMinutes(h.end)) }}
+              />
+            ))}
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,var(--color-line)_1px,transparent_1px)]"
+              style={{ backgroundSize: `100% ${HOUR_REM}rem` }}
+            />
+            {c.timeOff.map((t) => (
+              <div
+                key={t.id}
+                className="absolute inset-x-1 rounded-md border border-dashed border-amber-300 bg-amber-50/80 px-2 py-1 text-xs text-amber-900"
+                style={{ top: top(minuteOf(t.start)), height: span(minuteOf(t.start), minuteOf(t.end)) }}
+              >
+                {m.schedule.timeOff}
+                {t.reason && `: ${t.reason}`}
+              </div>
+            ))}
+            <ol>
+              {c.appointments.map((a) => (
+                <li
+                  key={a.id}
+                  className="absolute inset-x-1"
+                  style={{ top: top(minuteOf(a.start)), height: span(minuteOf(a.start), minuteOf(a.end)) }}
+                >
+                  <Link
+                    href={`/${locale}/admin/appointments/${a.id}`}
+                    className="block h-full overflow-hidden rounded-md border border-brand-200 border-s-4 border-s-brand-600 bg-brand-50 px-2 py-1 text-xs leading-snug hover:bg-brand-100"
+                  >
+                    <span className="flex gap-1.5">
+                      <span className="shrink-0 font-semibold text-brand-900 tabular-nums">{formatTime(a.start, locale, timeZone)}</span>
+                      <span className="truncate font-medium">{a.patientName}</span>
+                    </span>
+                    <span className="block truncate text-muted">{ar ? a.serviceAr : a.serviceEn}</span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

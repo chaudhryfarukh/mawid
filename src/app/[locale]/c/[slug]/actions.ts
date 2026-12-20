@@ -3,10 +3,11 @@
 import type { CountryCode } from "libphonenumber-js";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 import type { Locale } from "@/i18n/config";
 import { signAppointmentToken, verifyAppointmentToken } from "@/lib/tokens";
 import { bookingSchema, fieldErrors } from "@/lib/validation";
-import { cancelAppointment, createBooking } from "@/server/booking";
+import { cancelAppointment, createBooking, rescheduleAppointment } from "@/server/booking";
 import { findClinicBySlug } from "@/server/clinics";
 import { env } from "@/server/env";
 
@@ -72,4 +73,32 @@ export async function cancelByPatient(slug: string, token: string, _prev: Cancel
     case "not_found":
       return {};
   }
+}
+
+export interface RescheduleFormState {
+  error?: "taken" | "unavailable" | "closed" | "pickTime";
+}
+
+const startSchema = z.iso.datetime({ offset: true }).transform((s) => new Date(s));
+
+export async function rescheduleByPatient(
+  locale: Locale,
+  slug: string,
+  token: string,
+  _prev: RescheduleFormState,
+  form: FormData,
+): Promise<RescheduleFormState> {
+  const clinic = await findClinicBySlug(slug);
+  const appointmentId = verifyAppointmentToken(token, env().APP_SECRET);
+  if (!clinic || !appointmentId) return { error: "closed" };
+
+  const start = startSchema.safeParse(text(form, "start"));
+  if (!start.success) return { error: "pickTime" };
+
+  const result = await rescheduleAppointment(clinic, appointmentId, start.data);
+  if (!result.ok) {
+    refresh();
+    return { error: result.reason === "not_found" ? "closed" : result.reason };
+  }
+  redirect(`/${locale}/c/${slug}/a/${token}?moved=1`);
 }

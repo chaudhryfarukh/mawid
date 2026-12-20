@@ -50,9 +50,9 @@ test("the week view shows one practitioner's week and links back to each day", a
 
   const calendar = page.getByRole("region", { name: "Week calendar" });
   // Saudi weeks start on Sunday.
-  const headers = calendar.locator("a[aria-label]");
+  const headers = calendar.locator("a[href*='?date=']");
   await expect(headers).toHaveCount(7);
-  await expect(headers.first()).toHaveAttribute("aria-label", /^Sunday/);
+  await expect(headers.first()).toHaveAccessibleName(/^Sun \d+ [A-Z][a-z]{2}$/);
 
   const people = page.getByRole("navigation", { name: "Practitioner" });
   await people.getByRole("link", { name: "Dr. Faisal Al-Harbi" }).click();

@@ -1,0 +1,166 @@
+# mawid
+
+[![CI](https://github.com/OWNER/mawid/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/mawid/actions/workflows/ci.yml)
+
+mawid (موعد, "appointment") is an appointment booking app for small clinics, in Arabic and English. Patients book on the clinic's own page without an account, and staff run the day from a calendar.
+
+It exists to get the unglamorous parts of booking right, in a codebase you can read in an afternoon. Those parts are slots that stay correct across time zones and DST, no double booking when two people click at once, and an Arabic interface that is properly right-to-left rather than mirrored English.
+
+| Booking in Arabic | Staff calendar |
+| --- | --- |
+| ![Arabic booking page for a Riyadh dental clinic](docs/screenshots/booking-ar.png) | ![Staff day calendar with four practitioners](docs/screenshots/admin-schedule-en.png) |
+| ![Arabic booking page on a phone](docs/screenshots/booking-ar-mobile.png) | ![Staff day calendar in Arabic, right to left](docs/screenshots/admin-schedule-ar.png) |
+
+The screenshots come from the demo seed with `npm run screenshots` (see [scripts/screenshots.ts](scripts/screenshots.ts)). The clinics, people and phone numbers in the seed are invented. Saudi numbers use the unassigned +966 52 range and North American ones the 555-01xx range reserved for fiction.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  patient["Patient<br/>/ar/c/:slug"] -->|links, form POST| app
+  staff["Staff<br/>/en/admin"] -->|session cookie| app
+
+  subgraph app["Next.js (App Router)"]
+    proxy["proxy.ts<br/>locale redirect"]
+    pages["Server components"]
+    actions["Server actions<br/>zod validation"]
+  end
+
+  pages --> engine["lib/availability<br/>pure slot engine"]
+  actions --> engine
+  pages --> queries["server/*<br/>every query takes clinic_id"]
+  actions --> booking["server/booking<br/>insert, classify conflicts"]
+  queries --> db[("PostgreSQL")]
+  booking --> db
+  db --- guard["exclusion constraint<br/>per practitioner"]
+  db --- fks["composite FKs<br/>(clinic_id, id)"]
+```
+
+`src/lib` holds pure TypeScript: availability, time zone maths, money, phone parsing, signed tokens and validation. Everything that touches the database is in `src/server`, and it is the only layer the routes in `src/app` call.
+
+## Quickstart
+
+You need Node 22.12 or newer and PostgreSQL. CI and development use 16. The bundled compose file runs one for you.
+
+```sh
+npm ci
+docker compose up -d db      # or point DATABASE_URL at your own Postgres with a `mawid` database
+cp .env.example .env         # set APP_SECRET to something random: openssl rand -base64 48
+npm run db:migrate
+npm run db:seed
+npm run dev
+```
+
+Open http://localhost:3000. The seed creates two clinics with about five weeks of appointments around today. All staff accounts use the password `mawid-demo-2026`.
+
+| Clinic | Staff email | Role |
+| --- | --- | --- |
+| Bustan Al-Sidra Dental Clinic, Riyadh (`/ar/c/bustan-dental`) | `owner@bustan-dental.example` | owner |
+| | `reception@bustan-dental.example` | staff |
+| Larchmere Physiotherapy & Massage, Toronto (`/en/c/larchmere-physio`) | `owner@larchmere-physio.example` | owner |
+| | `frontdesk@larchmere-physio.example` | staff |
+
+Every staff member sees the calendar, can cancel appointments and records time off. Owners also manage services, practitioners, working hours and booking rules.
+
+For a production build, run `npm run build && npm start`. That serves Next's standalone output with plain `node`. `docker compose up --build` builds the image, migrates, seeds and serves it on port 3000.
+
+## Tests
+
+```sh
+npm run lint
+npm run typecheck
+npm run test:unit            # pure modules, no database
+npm run test:integration     # Postgres; uses mawid_test
+npm run build && npm run test:e2e
+```
+
+- **Integration tests** use `TEST_DATABASE_URL`, which defaults to `postgres://postgres@127.0.0.1:5432/mawid_test`. They refuse to run against a database whose name does not end in `_test`. The compose Postgres creates `mawid_test` on first start; elsewhere, run `createdb mawid_test`.
+- **E2E tests** start the production server on port 3100, then migrate and reseed `E2E_DATABASE_URL` (the same default) before the run. They use Playwright's Chromium, or any Chromium given in `CHROMIUM_PATH`.
+
+The tests that matter most:
+
+- DST transitions in Toronto (2026-03-08, 2026-11-01) and London (2026-03-29, 2026-10-25).
+- Twelve simultaneous requests for one slot, of which exactly one wins.
+- A double-submitted form, which returns the same booking twice.
+- Reads and writes across clinics, which behave like missing rows.
+- An Arabic patient typing their number in Arabic-Indic digits.
+
+## Design notes
+
+**The database decides who gets a slot.**
+- `appointments_no_overlap` is a GiST exclusion constraint on `(practitioner_id, tstzrange(starts_at, held_until, '[)'))` for booked rows.
+- The availability check before the insert only exists to give a good error ("taken" versus "not offered"). A `23P01` from the insert is the real answer.
+- The alternatives were `SELECT ... FOR UPDATE` on the practitioner row or serializable transactions. Both are correct only if every code path remembers to use them. The constraint also covers paths written later and hand-run SQL.
+
+**An advisory lock, for speed rather than correctness.** The concurrency test exposed this.
+- Postgres checks an exclusion constraint after the new row is already in the index, so two conflicting inserts can each end up waiting on the other.
+- Postgres breaks that deadlock with `40P01`, but only after `deadlock_timeout` (1s by default). Under twelve-way contention those waits stacked up past the connection pool's timeout.
+- Booking now takes `pg_advisory_xact_lock` keyed on the practitioner before inserting. Competing requests queue for a few milliseconds, and the constraint still decides who wins.
+
+**Buffers belong to the practitioner, not the patient.**
+- An appointment holds `[start, end + buffer)`.
+- Patients see when they are done; staff see the clean-up time blocked out.
+- The buffer may run past closing time, because tidying up after the last patient is staff time.
+
+**Time zones with Intl, not a library.**
+- `lib/time.ts` converts clinic wall-clock times to instants by probing offsets with `Intl.DateTimeFormat`.
+- It follows Temporal's "compatible" rule: a time inside a spring-forward gap moves later, and an ambiguous fall-back time takes the earlier instant.
+- A Temporal polyfill or date-fns-tz would also work. The Intl version is about 150 lines with no dependency, and it is the one file to replace when Temporal is available everywhere the app runs.
+
+**Tenant isolation lives in the schema as well as the queries.**
+- Every query function takes the clinic id from the session as its first argument, and a foreign id behaves exactly like a missing one.
+- Child tables also reference `(clinic_id, id)` composite keys, so even a buggy query cannot attach an appointment to another clinic's practitioner. The integration suite tries this and expects `23503`.
+- Row-level security would be stronger. It needs a per-request setting on pooled connections, so it is on the roadmap rather than in the first version.
+
+**Arabic that reads correctly.**
+- `<html>` gets `lang` and `dir` from the URL locale. Layout uses logical properties (`ms-`, `ps-`, `start`, `end`), and directional icons flip in RTL.
+- Dates and numbers use the Intl tags `ar-u-nu-arab-ca-gregory` and `en-u-ca-gregory`. Plain `ar` gives Latin digits in current ICU, and `ar-SA` has historically defaulted to the Hijri calendar, so both choices are spelled out.
+- Phone numbers and booking references are isolated as left-to-right runs, so `+966 52 418 7730` never comes out scrambled.
+
+**Prices in minor units.**
+- Amounts are stored as integers in halalas or cents.
+- The number of decimals comes from ICU rather than a hard-coded 2. KWD has three and JPY none.
+- Each clinic has one currency, set when it is created.
+
+**A booking flow that works before JavaScript loads.**
+- Choosing a service, practitioner, day and slot is a series of plain links that update the URL. The last step is a form posted to a server action.
+- Slow phones get a working page straight away; JavaScript only adds pending states.
+- A client-side wizard would have smoother transitions, but it would need availability logic in the browser as well.
+
+**Patient links are signed, not stored.**
+- The manage link carries the appointment id plus an HMAC-SHA256 of it under `APP_SECRET`, so there is nothing to store or look up.
+- The cost: rotating the secret invalidates every link, and one link cannot be revoked on its own.
+- The manage page sets a `no-referrer` policy so the token does not leak to other sites.
+
+**Staff sessions.**
+- The cookie holds a random 32-byte token (httpOnly, SameSite=Lax). The database stores only its SHA-256, so a leaked table does not hand out live sessions.
+- Passwords use argon2id with OWASP's minimum parameters.
+- Server actions accept POST only, and Next compares `Origin` with `Host`. That is the CSRF protection.
+
+**Cache Components.**
+- Pages render a static shell. Anything that reads the clock, cookies or the database sits behind Suspense and `connection()`.
+- As a side effect, `next build` needs no database.
+
+## Known limitations
+
+- No email or SMS. The confirmation lives on the patient's link page only.
+- No rate limiting on sign-in or booking, and no Content-Security-Policy yet. The other security headers are set.
+- Time off added after a booking does not flag or cancel that booking. The database prevents overlapping appointments, not appointments that overlap time off.
+- Working hours cannot cross midnight, and the hours form offers two windows per day.
+- Patients always choose a practitioner; there is no "first available".
+- Staff emails are unique across the whole system, so one person cannot work at two clinics with the same address.
+- In production the session cookie is `Secure`, so the app must be served over HTTPS (browsers exempt `localhost`).
+- Staff-entered text, such as time-off reasons, is shown as typed and not translated.
+- CI does not build the Docker image yet.
+
+## Roadmap
+
+- Email reminders, then SMS through a provider.
+- "Any available practitioner" booking.
+- Row-level security as a second layer of tenant isolation.
+- Rate limiting and a CSP.
+- Build and smoke-test the Docker image in CI.
+
+## License
+
+[MIT](LICENSE)

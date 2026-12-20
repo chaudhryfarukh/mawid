@@ -18,7 +18,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "db:seed": "tsx --conditions=react-server --env-file-if-exists=.env scripts/seed.ts",
-    "postbuild": "cp -r .next/static .next/standalone/.next/static"
+    "postbuild": "cp -r .next/static .next/standalone/.next/static",
+    "screenshots": "tsx scripts/screenshots.ts"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans-arabic": "^5.3.1",

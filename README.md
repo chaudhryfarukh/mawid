@@ -53,6 +53,8 @@ npm run dev
 
 Open http://localhost:3000. The seed creates two clinics with about five weeks of appointments around today. All staff accounts use the password `mawid-demo-2026`.
 
+Patients who leave an email address get a confirmation with an `.ics` calendar file, and another when they move the appointment. Without `SMTP_URL`, `npm run dev` prints those emails to the terminal instead of sending them. A production server with no `SMTP_URL` sends nothing and logs a warning.
+
 | Clinic | Staff email | Role |
 | --- | --- | --- |
 | Bustan Al-Sidra Dental Clinic, Riyadh (`/ar/c/bustan-dental`) | `owner@bustan-dental.example` | owner |
@@ -138,6 +140,12 @@ The tests that matter most:
 - The cost: rotating the secret invalidates every link, and one link cannot be revoked on its own.
 - The manage page sets a `no-referrer` policy so the token does not leak to other sites.
 
+**Email goes out after the response.**
+- Booking and rescheduling hand the confirmation to Next's `after()`, so a slow or failing SMTP server never delays or fails a booking. The cost is that a failed send is logged and not retried. An outbox table drained by a worker would add retries, and is the plan for reminders.
+- `Mailer` has two implementations: SMTP through nodemailer with short timeouts, and a console one for development. Tests use a recording fake and nodemailer's stream transport, which builds the exact MIME without a network.
+- Links in emails use the configured `APP_URL`, never the request's `Host` header, which a client could point at another site.
+- The `.ics` file is written by hand in about 70 lines: UTC times, lines folded at 75 octets without splitting an Arabic character, a UID that survives reschedules and a `SEQUENCE` taken from the appointment's revision, so calendars update the event rather than add a second one.
+
 **Rate limits in Postgres.**
 - Public booking is limited per client address (10 submissions in 10 minutes, valid or not) and per normalised phone number (5 an hour). The phone limit stops one name filling a diary from many addresses.
 - Staff sign-in counts failures only: 30 per address and 10 per email in 15 minutes, checked before the password is verified. Unknown emails are limited the same way, so the lockout message reveals nothing. The cost is that someone who knows a staff email can lock it out for 15 minutes.
@@ -158,7 +166,7 @@ The tests that matter most:
 
 ## Known limitations
 
-- No email or SMS. The confirmation lives on the patient's link page only.
+- Email confirmations only: no reminders and no SMS yet. A failed send is logged, not retried.
 - No Content-Security-Policy yet. The other security headers are set.
 - Rate limits key on the client address, which is only trustworthy behind a proxy that sets `X-Forwarded-For` (see `PROXY_HOPS`).
 - Time off added after a booking does not flag or cancel that booking. The database prevents overlapping appointments, not appointments that overlap time off.
@@ -171,7 +179,7 @@ The tests that matter most:
 
 ## Roadmap
 
-- Email reminders, then SMS through a provider.
+- Reminder emails from an outbox table with retries, then SMS through a provider.
 - "Any available practitioner" booking.
 - Row-level security as a second layer of tenant isolation.
 - A Content-Security-Policy with per-request nonces.

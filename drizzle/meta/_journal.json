@@ -29,6 +29,13 @@
       "when": 1797777456379,
       "tag": "0003_rate_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797778074379,
+      "tag": "0004_appointment_revision",
+      "breakpoints": true
     }
   ]
 }

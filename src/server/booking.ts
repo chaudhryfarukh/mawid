@@ -313,7 +313,7 @@ export async function rescheduleAppointment(
       // into a range that overlaps the old one is fine.
       return tx
         .update(appointments)
-        .set({ startsAt, endsAt, heldUntil: addMinutes(endsAt, length.bufferMinutes) })
+        .set({ startsAt, endsAt, heldUntil: addMinutes(endsAt, length.bufferMinutes), revision: sql`${appointments.revision} + 1` })
         .where(
           and(
             eq(appointments.clinicId, clinic.id),

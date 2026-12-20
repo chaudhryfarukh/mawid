@@ -4,6 +4,7 @@ import type { CountryCode } from "libphonenumber-js";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import type { Locale } from "@/i18n/config";
 import { clientAddress } from "@/lib/rate-limit";
@@ -14,6 +15,7 @@ import { findClinicBySlug } from "@/server/clinics";
 import { env } from "@/server/env";
 import { consume, limits } from "@/server/limits";
 import { log } from "@/server/log";
+import { sendConfirmation } from "@/server/mail/confirmations";
 
 export interface BookingFormState {
   error?: "taken" | "unavailable" | "notFound" | "pickTime" | "rateLimited" | "generic";
@@ -72,6 +74,8 @@ export async function book(locale: Locale, slug: string, _prev: BookingFormState
     return { error: result.reason === "not_found" ? "notFound" : result.reason, values: { ...values, start: "" } };
   }
 
+  // A resubmitted form already had its email.
+  if (!result.duplicate) after(() => sendConfirmation(clinic, result.appointment.id, "booked"));
   redirect(`/${locale}/c/${slug}/a/${signAppointmentToken(result.appointment.id, env().APP_SECRET)}`);
 }
 
@@ -122,5 +126,6 @@ export async function rescheduleByPatient(
     refresh();
     return { error: result.reason === "not_found" ? "closed" : result.reason };
   }
+  if (result.changed) after(() => sendConfirmation(clinic, appointmentId, "moved"));
   redirect(`/${locale}/c/${slug}/a/${token}?moved=1`);
 }

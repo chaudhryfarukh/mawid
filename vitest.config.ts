@@ -30,6 +30,8 @@ export default defineConfig({
           env: {
             DATABASE_URL: testDatabaseUrl,
             APP_SECRET: "integration-test-secret-at-least-32-chars",
+            APP_URL: "https://mawid.example",
+            MAIL_FROM: "bookings@mawid.example",
             LOG_LEVEL: "warn",
           },
           testTimeout: 20_000,

@@ -223,6 +223,8 @@ export const appointments = pgTable(
     locale: text("locale").notNull(),
     /** Client-generated key so a double-submitted form returns the first booking. */
     requestId: uuid("request_id").notNull(),
+    /** Bumped on every reschedule; the calendar attachment's SEQUENCE. */
+    revision: smallint("revision").notNull().default(0),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     ...timestamps,
   },

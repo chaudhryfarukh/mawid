@@ -33,7 +33,7 @@ test("staff sign in and see the new booking on the calendar", async ({ page }) =
 
   const row = page.getByRole("row", { name: new RegExp(booking.reference) });
   await expect(row).toContainText("نورة العتيبي");
-  await expect(row).toContainText("+966555123456");
+  await expect(row).toContainText("+966 55 512 3456");
   await expect(row).toContainText("Dr. Sara Al-Qahtani");
 
   await row.getByRole("link", { name: "نورة العتيبي" }).click();

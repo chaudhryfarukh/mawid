@@ -20,6 +20,7 @@ export interface ServiceInput {
   nameAr: string;
   durationMinutes: number;
   bufferMinutes: number;
+  priceMinor: number;
   active: boolean;
 }
 

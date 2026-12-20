@@ -94,11 +94,12 @@ export async function saveService(
   const session = await ownerSession(locale);
   if (!session) return { error: "forbidden" };
 
-  const parsed = serviceSchema.safeParse({
+  const parsed = serviceSchema(session.clinic.currency).safeParse({
     nameEn: text(form, "nameEn"),
     nameAr: text(form, "nameAr"),
     durationMinutes: text(form, "durationMinutes"),
     bufferMinutes: text(form, "bufferMinutes"),
+    price: text(form, "price"),
     active: text(form, "active"),
   });
   if (!parsed.success) return invalid(parsed.error);

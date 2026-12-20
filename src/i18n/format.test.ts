@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { negotiateLocale } from "./config";
-import { dayParts, fill, firstDayOfWeek, formatDay, formatMinutes, formatTime, plural, weekdayName } from "./format";
+import { dayParts, fill, firstDayOfWeek, formatDay, formatMinutes, formatPrice, formatTime, plural, weekdayName } from "./format";
 import { ar } from "./messages/ar";
 import { en } from "./messages/en";
 
@@ -32,6 +32,15 @@ describe("formatting", () => {
   it("names weekdays from Sunday", () => {
     expect(weekdayName(0, "en")).toBe("Sunday");
     expect(weekdayName(5, "ar")).toBe("الجمعة");
+  });
+
+  it("formats prices in the clinic's currency with local digits", () => {
+    // Intl adds RLM marks and no-break spaces; normalise them to compare the text.
+    const visible = (s: string) => s.replace(/\u200f/g, "").replace(/\u00a0/g, " ");
+    expect(visible(formatPrice(15000, "SAR", "en"))).toBe("SAR 150");
+    expect(visible(formatPrice(15000, "SAR", "ar"))).toBe("١٥٠ ر.س.");
+    expect(formatPrice(9550, "CAD", "en")).toBe("$95.50");
+    expect(visible(formatPrice(9550, "CAD", "ar"))).toBe("٩٥٫٥٠ CA$");
   });
 
   it("lets Intl pluralise units", () => {

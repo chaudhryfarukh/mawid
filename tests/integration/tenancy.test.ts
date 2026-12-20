@@ -73,6 +73,7 @@ describe("staff operations are scoped to the session's clinic", () => {
       nameAr: "مخترق",
       durationMinutes: 5,
       bufferMinutes: 0,
+      priceMinor: 0,
       active: false,
     });
     expect(changed).toBe(false);

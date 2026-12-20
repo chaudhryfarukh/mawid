@@ -7,7 +7,7 @@ import { ServiceForm } from "../service-form";
 
 export default async function NewServicePage() {
   const { locale, m } = await localeAndMessages();
-  const { staff } = await requireSession(locale);
+  const { clinic, staff } = await requireSession(locale);
   if (staff.role !== "owner") redirect(`/${locale}/admin`);
 
   return (
@@ -15,8 +15,8 @@ export default async function NewServicePage() {
       <h1 className="text-2xl font-semibold tracking-tight">{m.services.new}</h1>
       <ServiceForm
         action={saveService.bind(null, locale, null)}
-        initial={{ nameEn: "", nameAr: "", durationMinutes: 30, bufferMinutes: 0, active: true }}
-        labels={serviceFormLabels(m)}
+        initial={{ nameEn: "", nameAr: "", durationMinutes: 30, bufferMinutes: 0, price: "", active: true }}
+        labels={serviceFormLabels(m, clinic.currency)}
       />
     </div>
   );

@@ -1,5 +1,6 @@
 import { Pin } from "@/components/icons";
 import type { Locale } from "@/i18n/config";
+import { formatPhone } from "@/lib/phone";
 import type { Clinic } from "@/server/schema";
 
 export function ClinicHeader({ clinic, locale, children }: { clinic: Clinic; locale: Locale; children?: React.ReactNode }) {
@@ -14,7 +15,7 @@ export function ClinicHeader({ clinic, locale, children }: { clinic: Clinic; loc
         </span>
         {clinic.phone && (
           <a href={`tel:${clinic.phone}`} className="ltr-value hover:text-ink">
-            {clinic.phone}
+            {formatPhone(clinic.phone)}
           </a>
         )}
       </p>

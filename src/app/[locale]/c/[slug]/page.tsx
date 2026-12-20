@@ -7,7 +7,7 @@ import { Suspense } from "react";
 import { Check, ChevronBack, ChevronForward, Clock } from "@/components/icons";
 import { SiteHeader } from "@/components/site-header";
 import { isLocale, type Locale } from "@/i18n/config";
-import { dayParts, fill, formatDay, formatMinutes, formatNumber, formatTime, plural, zoneLabel } from "@/i18n/format";
+import { dayParts, fill, formatDay, formatMinutes, formatNumber, formatPrice, formatTime, plural, zoneLabel } from "@/i18n/format";
 import { messages, type Messages } from "@/i18n/messages";
 import { localeAndMessages } from "@/i18n/server";
 import { bookingWindow, type DayAvailability } from "@/lib/availability";
@@ -95,7 +95,9 @@ async function Booking({
               <li key={s.id}>
                 <Choice href={href({ service: s.id })} selected={s.id === service?.id}>
                   <span className="font-medium">{ar ? s.nameAr : s.nameEn}</span>
-                  <span className="text-sm text-muted">{formatMinutes(s.durationMinutes, locale)}</span>
+                  <span className="text-sm text-muted">
+                    {formatMinutes(s.durationMinutes, locale)} · {formatPrice(s.priceMinor, clinic.currency, locale)}
+                  </span>
                 </Choice>
               </li>
             ))}

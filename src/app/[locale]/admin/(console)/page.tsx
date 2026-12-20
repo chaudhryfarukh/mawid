@@ -6,6 +6,7 @@ import { ChevronBack, ChevronForward } from "@/components/icons";
 import { fill, formatDay, formatTime, plural, zoneLabel } from "@/i18n/format";
 import { messages } from "@/i18n/messages";
 import { currentLocale, localeAndMessages } from "@/i18n/server";
+import { formatPhone } from "@/lib/phone";
 import { addDays, isCivilDate, todayIn } from "@/lib/time";
 import { daySchedule } from "@/server/schedule";
 import { requireSession } from "@/server/session";
@@ -98,7 +99,7 @@ export default async function SchedulePage({ searchParams }: PageProps<"/[locale
                         {a.patientName}
                       </Link>
                       <span className="block text-muted">
-                        <span className="ltr-value">{a.patientPhone}</span>
+                        <span className="ltr-value">{formatPhone(a.patientPhone)}</span>
                       </span>
                     </td>
                     <td className="px-4 py-2.5">{ar ? a.serviceAr : a.serviceEn}</td>

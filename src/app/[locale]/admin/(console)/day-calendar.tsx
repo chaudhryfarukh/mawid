@@ -98,24 +98,28 @@ export function DayCalendar({
               </div>
             ))}
             <ol>
-              {c.appointments.map((a) => (
-                <li
-                  key={a.id}
-                  className="absolute inset-x-1"
-                  style={{ top: top(minuteOf(a.start)), height: span(minuteOf(a.start), minuteOf(a.end)) }}
-                >
-                  <Link
-                    href={`/${locale}/admin/appointments/${a.id}`}
-                    className="block h-full overflow-hidden rounded-md border border-brand-200 border-s-4 border-s-brand-600 bg-brand-50 px-2 py-1 text-xs leading-snug hover:bg-brand-100"
+              {c.appointments.map((a) => {
+                // Two lines of text need roughly 35 minutes of height; shorter visits get one line.
+                const compact = minuteOf(a.end) - minuteOf(a.start) < 35;
+                return (
+                  <li
+                    key={a.id}
+                    className="absolute inset-x-1"
+                    style={{ top: top(minuteOf(a.start)), height: span(minuteOf(a.start), minuteOf(a.end)) }}
                   >
-                    <span className="flex gap-1.5">
-                      <span className="shrink-0 font-semibold text-brand-900 tabular-nums">{formatTime(a.start, locale, timeZone)}</span>
-                      <span className="truncate font-medium">{a.patientName}</span>
-                    </span>
-                    <span className="block truncate text-muted">{ar ? a.serviceAr : a.serviceEn}</span>
-                  </Link>
-                </li>
-              ))}
+                    <Link
+                      href={`/${locale}/admin/appointments/${a.id}`}
+                      className={`h-full overflow-hidden rounded-md border border-brand-200 border-s-4 border-s-brand-600 bg-brand-50 px-2 text-xs leading-snug hover:bg-brand-100 ${compact ? "flex items-center gap-1.5" : "block py-1"}`}
+                    >
+                      <span className="flex min-w-0 gap-1.5">
+                        <span className="shrink-0 font-semibold text-brand-900 tabular-nums">{formatTime(a.start, locale, timeZone)}</span>
+                        <span className="truncate font-medium">{a.patientName}</span>
+                      </span>
+                      <span className={`truncate text-muted ${compact ? "min-w-0" : "block"}`}>{ar ? a.serviceAr : a.serviceEn}</span>
+                    </Link>
+                  </li>
+                );
+              })}
             </ol>
           </div>
         ))}

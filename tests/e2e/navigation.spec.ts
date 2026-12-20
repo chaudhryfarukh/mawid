@@ -41,3 +41,9 @@ test("signing out ends the session", async ({ page }) => {
   await page.goto("/en/admin");
   await expect(page).toHaveURL(/\/en\/admin\/login$/);
 });
+
+test("the health endpoint reports database reachability", async ({ request }) => {
+  const res = await request.get("/api/health");
+  expect(res.status()).toBe(200);
+  expect(await res.json()).toEqual({ status: "ok" });
+});

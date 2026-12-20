@@ -1,6 +1,6 @@
 # mawid
 
-[![CI](https://github.com/OWNER/mawid/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/mawid/actions/workflows/ci.yml)
+[![CI](https://github.com/chaudhryfarukh/mawid/actions/workflows/ci.yml/badge.svg)](https://github.com/chaudhryfarukh/mawid/actions/workflows/ci.yml)
 
 mawid (موعد, "appointment") is an appointment booking app for small clinics, in Arabic and English. Patients book on the clinic's own page without an account, and staff run the day from a calendar.
 

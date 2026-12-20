@@ -15,6 +15,12 @@ const optionalText = (max: number) => z.string().trim().max(max, "tooLong").defa
 const civilDate = z.string().refine(isCivilDate, "invalidDate");
 const wallTime = z.string().refine(isWallTime, "invalidTime");
 
+/**
+ * A booking form field hidden from people and assistive tech. Bots that fill
+ * in every input give themselves away; the name is one browsers won't autofill.
+ */
+export const HONEYPOT_FIELD = "mw_extra";
+
 export function bookingSchema(country: CountryCode) {
   return z.object({
     serviceId: z.uuid(),

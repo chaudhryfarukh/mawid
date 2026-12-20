@@ -15,6 +15,7 @@ export interface BookingFormLabels {
   optional: string;
   submit: string;
   submitting: string;
+  honeypot: string;
   errors: Record<string, string>;
 }
 
@@ -24,6 +25,7 @@ export function BookingForm({
   serviceId,
   practitionerId,
   requestId,
+  honeypotName,
   labels,
 }: {
   action: (state: BookingFormState, form: FormData) => Promise<BookingFormState>;
@@ -31,6 +33,7 @@ export function BookingForm({
   serviceId: string;
   practitionerId: string;
   requestId: string;
+  honeypotName: string;
   labels: BookingFormLabels;
 }) {
   const [state, formAction] = useActionState(action, {});
@@ -45,6 +48,12 @@ export function BookingForm({
       <input type="hidden" name="serviceId" value={serviceId} />
       <input type="hidden" name="practitionerId" value={practitionerId} />
       <input type="hidden" name="requestId" value={requestId} />
+      <div aria-hidden className="absolute -start-[9999px] h-px w-px overflow-hidden">
+        <label>
+          {labels.honeypot}
+          <input type="text" name={honeypotName} tabIndex={-1} autoComplete="off" defaultValue="" />
+        </label>
+      </div>
 
       {state.error && <Alert tone="error">{labels.errors[state.error]}</Alert>}
 

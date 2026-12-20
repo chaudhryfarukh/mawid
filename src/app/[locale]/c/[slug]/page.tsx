@@ -10,6 +10,7 @@ import { isLocale, type Locale } from "@/i18n/config";
 import { fill, formatDay, formatMinutes, formatPrice, zoneLabel } from "@/i18n/format";
 import { messages, type Messages } from "@/i18n/messages";
 import { localeAndMessages } from "@/i18n/server";
+import { HONEYPOT_FIELD } from "@/lib/validation";
 import { availabilityFor, rulesFor } from "@/server/booking";
 import { bookingCatalog, findClinicBySlug } from "@/server/clinics";
 import type { Clinic } from "@/server/schema";
@@ -179,6 +180,7 @@ async function Availability({
               serviceId={serviceId}
               practitionerId={practitionerId}
               requestId={randomUUID()}
+              honeypotName={HONEYPOT_FIELD}
               labels={{
                 legend: m.booking.stepTime,
                 name: m.booking.name,
@@ -188,6 +190,7 @@ async function Availability({
                 optional: m.common.optional,
                 submit: m.booking.submit,
                 submitting: m.booking.submitting,
+                honeypot: m.booking.honeypot,
                 errors: {
                   ...m.errors,
                   rateLimited: m.booking.rateLimited,

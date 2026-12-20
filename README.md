@@ -144,6 +144,7 @@ The tests that matter most:
 - In-process memory would be faster but resets on deploy and splits the count across instances. Redis would be the next step if something hit on every page view needed limiting.
 - A fixed window lets a client fit up to twice the limit across a boundary. A sliding log would be exact at the cost of a row per request.
 - The address comes from `X-Forwarded-For`, read `PROXY_HOPS` entries from the right. Without a proxy in front, a client can send its own header and choose its key.
+- The booking form also carries a honeypot input, off screen, out of the tab order and hidden from assistive tech. A submission that fills it is refused.
 
 **Staff sessions.**
 - The cookie holds a random 32-byte token (httpOnly, SameSite=Lax). The database stores only its SHA-256, so a leaked table does not hand out live sessions.

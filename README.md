@@ -78,6 +78,7 @@ npm run build && npm run test:e2e
 
 - **Integration tests** use `TEST_DATABASE_URL`, which defaults to `postgres://postgres@127.0.0.1:5432/mawid_test`. They refuse to run against a database whose name does not end in `_test`. The compose Postgres creates `mawid_test` on first start; elsewhere, run `createdb mawid_test`.
 - **E2E tests** start the production server on port 3100, then migrate and reseed `E2E_DATABASE_URL` (the same default) before the run. They use Playwright's Chromium, or any Chromium given in `CHROMIUM_PATH`.
+- **Accessibility** is checked with axe in the e2e run, against WCAG 2.2 A and AA plus axe's best practices: the public pages in both languages, the booking, manage and reschedule pages at phone width, and every page of the staff console. Axe finds only part of what a screen reader user would hit, so it is a floor, not a sign-off.
 
 The tests that matter most:
 

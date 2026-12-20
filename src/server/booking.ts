@@ -1,9 +1,9 @@
 import "server-only";
-import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { availableSlots, isBookable, type BookingRules, type DayAvailability, type Interval } from "@/lib/availability";
 import { newReference } from "@/lib/reference";
 import { addDays, addMinutes, instantToCivil, zonedToInstant, type CivilDate } from "@/lib/time";
-import { db, pgConstraint, pgErrorCode } from "./db";
+import { db, pgConstraint, pgErrorCode, type Transaction } from "./db";
 import { log } from "./log";
 import {
   appointments,
@@ -48,8 +48,12 @@ async function findOffering(clinicId: string, serviceId: string, practitionerId:
   return row ?? null;
 }
 
-/** Everything that constrains a practitioner's day between two instants. */
-async function practitionerCalendar(clinicId: string, practitionerId: string, from: Date, to: Date) {
+/**
+ * Everything that constrains a practitioner's day between two instants.
+ * `movingId` leaves one appointment out of the occupied ranges, so a patient
+ * moving it can pick a time that overlaps where it is now.
+ */
+async function practitionerCalendar(clinicId: string, practitionerId: string, from: Date, to: Date, movingId?: string) {
   const [hours, off, booked] = await Promise.all([
     db()
       .select({ weekday: workingHours.weekday, start: workingHours.startTime, end: workingHours.endTime })
@@ -76,6 +80,7 @@ async function practitionerCalendar(clinicId: string, practitionerId: string, fr
           eq(appointments.status, "booked"),
           lt(appointments.startsAt, to),
           gt(appointments.heldUntil, from),
+          movingId ? ne(appointments.id, movingId) : undefined,
         ),
       ),
   ]);
@@ -119,6 +124,17 @@ export async function availabilityFor(clinic: Clinic, req: AvailabilityRequest):
     durationMinutes: offering.service.durationMinutes,
     bufferMinutes: offering.service.bufferMinutes,
   });
+}
+
+/*
+ * The exclusion check runs after the new row is already in the GiST index, so
+ * two conflicting writes can each wait on the other and deadlock, which
+ * Postgres only notices after deadlock_timeout (1s). Queueing writes per
+ * practitioner keeps contention to a few milliseconds; the constraint still
+ * decides who gets the slot.
+ */
+async function lockPractitioner(tx: Transaction, practitionerId: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${practitionerId}, 0))`);
 }
 
 export interface BookingRequest {
@@ -199,12 +215,7 @@ export async function createBooking(clinic: Clinic, req: BookingRequest, now = n
   for (let attempt = 1; ; attempt++) {
     try {
       const [appointment] = await db().transaction(async (tx) => {
-        // The exclusion check runs after the new row is already in the GiST
-        // index, so two conflicting inserts can each wait on the other and
-        // deadlock, which Postgres only notices after deadlock_timeout (1s).
-        // Queueing bookings per practitioner keeps contention to a few
-        // milliseconds; the constraint still decides who gets the slot.
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${req.practitionerId}, 0))`);
+        await lockPractitioner(tx, req.practitionerId);
         return tx
           .insert(appointments)
           .values({ ...values, reference: newReference() })
@@ -229,6 +240,100 @@ export async function createBooking(clinic: Clinic, req: BookingRequest, now = n
       }
       throw err;
     }
+  }
+}
+
+/** The appointment's length as booked, so a later edit to the service doesn't stretch or shrink it. */
+function bookedLength(a: Appointment) {
+  return {
+    durationMinutes: (a.endsAt.getTime() - a.startsAt.getTime()) / 60_000,
+    bufferMinutes: (a.heldUntil.getTime() - a.endsAt.getTime()) / 60_000,
+  };
+}
+
+/** Times this appointment could move to: same practitioner and length, ignoring its own current slot. */
+export async function rescheduleOptions(
+  clinic: Clinic,
+  appointment: Appointment,
+  range: { from: CivilDate; to: CivilDate; now: Date },
+): Promise<DayAvailability[] | null> {
+  const offering = await findOffering(clinic.id, appointment.serviceId, appointment.practitionerId);
+  if (!offering) return null;
+
+  const instants = instantRange(clinic, range.from, range.to);
+  const calendar = await practitionerCalendar(clinic.id, appointment.practitionerId, instants.start, instants.end, appointment.id);
+  const days = availableSlots(rulesFor(clinic), { ...calendar, ...range, ...bookedLength(appointment) });
+  // Offering the current time as a "new" one would only confuse.
+  return days.map((d) => ({ ...d, slots: d.slots.filter((s) => s.start.getTime() !== appointment.startsAt.getTime()) }));
+}
+
+export type RescheduleResult =
+  | { ok: true; appointment: Appointment; changed: boolean }
+  | { ok: false; reason: "not_found" | "closed" | "unavailable" | "taken" };
+
+/**
+ * Moves a booked appointment to another start with the same practitioner.
+ * Rules match cancelling: only while it is booked and has not started.
+ */
+export async function rescheduleAppointment(
+  clinic: Clinic,
+  appointmentId: string,
+  startsAt: Date,
+  now = new Date(),
+): Promise<RescheduleResult> {
+  const [current] = await db()
+    .select()
+    .from(appointments)
+    .where(and(eq(appointments.clinicId, clinic.id), eq(appointments.id, appointmentId)))
+    .limit(1);
+  if (!current) return { ok: false, reason: "not_found" };
+  if (current.status !== "booked" || current.startsAt <= now) return { ok: false, reason: "closed" };
+  // A resubmitted form finds the move already made.
+  if (current.startsAt.getTime() === startsAt.getTime()) return { ok: true, appointment: current, changed: false };
+
+  if (!(await findOffering(clinic.id, current.serviceId, current.practitionerId))) return { ok: false, reason: "unavailable" };
+
+  const length = bookedLength(current);
+  const day = instantToCivil(startsAt, clinic.timeZone).date;
+  const range = instantRange(clinic, day, day);
+  const calendar = await practitionerCalendar(clinic.id, current.practitionerId, range.start, range.end, current.id);
+  const rules = rulesFor(clinic);
+  const query = { ...calendar, now, ...length };
+  if (!isBookable(rules, query, startsAt)) {
+    return { ok: false, reason: isBookable(rules, { ...query, occupied: [] }, startsAt) ? "taken" : "unavailable" };
+  }
+
+  const endsAt = addMinutes(startsAt, length.durationMinutes);
+  try {
+    const [moved] = await db().transaction(async (tx) => {
+      await lockPractitioner(tx, current.practitionerId);
+      // One UPDATE releases the old range and claims the new one, so there is
+      // no moment where the patient holds both slots or neither. The
+      // constraint only compares against other rows, which is why moving
+      // into a range that overlaps the old one is fine.
+      return tx
+        .update(appointments)
+        .set({ startsAt, endsAt, heldUntil: addMinutes(endsAt, length.bufferMinutes) })
+        .where(
+          and(
+            eq(appointments.clinicId, clinic.id),
+            eq(appointments.id, appointmentId),
+            eq(appointments.status, "booked"),
+            gt(appointments.startsAt, now),
+          ),
+        )
+        .returning();
+    });
+    // Cancelled, or the clock passed the start, between the read and the update.
+    if (!moved) return { ok: false, reason: "closed" };
+    log.info("appointment rescheduled", { clinic: clinic.slug, reference: moved.reference });
+    return { ok: true, appointment: moved, changed: true };
+  } catch (err) {
+    if (pgErrorCode(err) === "23P01") {
+      log.info("slot taken during reschedule", { clinic: clinic.slug, practitionerId: current.practitionerId });
+      return { ok: false, reason: "taken" };
+    }
+    throw err;
   }
 }
 

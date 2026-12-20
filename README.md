@@ -92,6 +92,12 @@ The tests that matter most:
 - The availability check before the insert only exists to give a good error ("taken" versus "not offered"). A `23P01` from the insert is the real answer.
 - The alternatives were `SELECT ... FOR UPDATE` on the practitioner row or serializable transactions. Both are correct only if every code path remembers to use them. The constraint also covers paths written later and hand-run SQL.
 
+**Rescheduling is one UPDATE.**
+- Moving an appointment rewrites its row's times inside the same advisory lock as booking. The old range is released and the new one claimed in a single statement, so a patient never holds both slots or neither, and the id, reference and link stay the same.
+- The exclusion constraint compares a row only with other rows, so moving 10:00 to 10:30 is allowed even though the two ranges overlap. Availability for a move leaves the appointment itself out for the same reason.
+- A move keeps the length the patient booked, even if the service's duration has been edited since.
+- The alternative, cancel plus a new booking, would have meant a new reference and link, and a window in which the old slot could be lost before the new one was secured.
+
 **An advisory lock, for speed rather than correctness.** The concurrency test exposed this.
 - Postgres checks an exclusion constraint after the new row is already in the index, so two conflicting inserts can each end up waiting on the other.
 - Postgres breaks that deadlock with `40P01`, but only after `deadlock_timeout` (1s by default). Under twelve-way contention those waits stacked up past the connection pool's timeout.

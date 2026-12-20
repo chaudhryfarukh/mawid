@@ -8,6 +8,9 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: {
     agentUpgrade: false,
+    // The root layout sits under [locale], so unmatched paths would otherwise
+    // get Next's built-in 404 with no lang attribute or landmarks.
+    globalNotFound: true,
   },
   async headers() {
     return [

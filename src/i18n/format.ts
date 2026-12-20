@@ -1,0 +1,92 @@
+import { type CivilDate } from "@/lib/time";
+import { intlTag, type Locale } from "./config";
+
+/*
+ * All user-facing dates and times go through here, always with the clinic's
+ * time zone: a patient booking a Riyadh clinic from London sees Riyadh times.
+ */
+
+const cache = new Map<string, Intl.DateTimeFormat>();
+
+function dtf(locale: Locale, timeZone: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale}|${timeZone}|${JSON.stringify(options)}`;
+  let f = cache.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat(intlTag[locale], { timeZone, ...options });
+    cache.set(key, f);
+  }
+  return f;
+}
+
+export function formatTime(instant: Date, locale: Locale, timeZone: string): string {
+  return dtf(locale, timeZone, { hour: "numeric", minute: "2-digit" }).format(instant);
+}
+
+export function formatDateTime(instant: Date, locale: Locale, timeZone: string): string {
+  return dtf(locale, timeZone, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(instant);
+}
+
+// Civil dates are formatted at noon UTC so no offset can roll them over.
+const civilInstant = (date: CivilDate) => new Date(`${date}T12:00:00Z`);
+
+export function formatDay(date: CivilDate, locale: Locale, style: "long" | "short" = "long"): string {
+  const options: Intl.DateTimeFormatOptions =
+    style === "long"
+      ? { weekday: "long", day: "numeric", month: "long", year: "numeric" }
+      : { weekday: "short", day: "numeric", month: "short" };
+  return dtf(locale, "UTC", options).format(civilInstant(date));
+}
+
+export function dayParts(date: CivilDate, locale: Locale) {
+  const instant = civilInstant(date);
+  return {
+    weekday: dtf(locale, "UTC", { weekday: "short" }).format(instant),
+    day: dtf(locale, "UTC", { day: "numeric" }).format(instant),
+    month: dtf(locale, "UTC", { month: "short" }).format(instant),
+  };
+}
+
+export function weekdayName(weekday: number, locale: Locale): string {
+  // 2023-01-01 was a Sunday.
+  return dtf(locale, "UTC", { weekday: "long" }).format(new Date(Date.UTC(2023, 0, 1 + weekday, 12)));
+}
+
+export function formatMinutes(minutes: number, locale: Locale): string {
+  return new Intl.NumberFormat(intlTag[locale], { style: "unit", unit: "minute", unitDisplay: "long" }).format(minutes);
+}
+
+export function formatNumber(value: number, locale: Locale): string {
+  return new Intl.NumberFormat(intlTag[locale]).format(value);
+}
+
+/** e.g. "Arabian Standard Time (GMT+3)" for a clinic's zone at a given moment. */
+export function zoneLabel(timeZone: string, locale: Locale, at: Date): string {
+  const part = (style: "longGeneric" | "shortOffset") =>
+    dtf(locale, timeZone, { timeZoneName: style })
+      .formatToParts(at)
+      .find((p) => p.type === "timeZoneName")?.value ?? timeZone;
+  return `${part("longGeneric")} (${part("shortOffset")})`;
+}
+
+export type PluralForms = Partial<Record<Intl.LDMLPluralRule, string>> & { other: string };
+
+/**
+ * Pick the plural form for `count` (Arabic has six) and substitute {count}.
+ * A `zero` form also wins for exactly 0 in languages whose rules don't have
+ * that category, like ICU's "=0", so English can say "No free times".
+ */
+export function plural(forms: PluralForms, count: number, locale: Locale): string {
+  const rule = count === 0 && forms.zero ? "zero" : new Intl.PluralRules(intlTag[locale]).select(count);
+  return (forms[rule] ?? forms.other).replace("{count}", formatNumber(count, locale));
+}
+
+export function fill(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match));
+}

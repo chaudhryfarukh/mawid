@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import { availableSlots, isBookable, type BookingRules, type DayAvailability, type Interval } from "@/lib/availability";
 import { newReference } from "@/lib/reference";
 import { addDays, addMinutes, instantToCivil, zonedToInstant, type CivilDate } from "@/lib/time";
@@ -169,9 +169,16 @@ export async function createBooking(clinic: Clinic, req: BookingRequest, now = n
   const calendar = await practitionerCalendar(clinic.id, req.practitionerId, range.start, range.end);
   const query = { ...calendar, now, durationMinutes: service.durationMinutes, bufferMinutes: service.bufferMinutes };
 
+  // A double-submitted form races its own twin, and whichever loses (here or
+  // at the constraint) should get the twin's booking back, not "taken".
+  const takenUnlessDuplicate = async (): Promise<BookingResult> => {
+    const first = await findByRequestId(clinic.id, req.requestId);
+    return first ? { ok: true, appointment: first, duplicate: true } : { ok: false, reason: "taken" };
+  };
+
   if (!isBookable(rules, query, req.startsAt)) {
     const wouldFitIfFree = isBookable(rules, { ...query, occupied: [] }, req.startsAt);
-    return { ok: false, reason: wouldFitIfFree ? "taken" : "unavailable" };
+    return wouldFitIfFree ? takenUnlessDuplicate() : { ok: false, reason: "unavailable" };
   }
 
   const endsAt = addMinutes(req.startsAt, service.durationMinutes);
@@ -191,10 +198,18 @@ export async function createBooking(clinic: Clinic, req: BookingRequest, now = n
 
   for (let attempt = 1; ; attempt++) {
     try {
-      const [appointment] = await db()
-        .insert(appointments)
-        .values({ ...values, reference: newReference() })
-        .returning();
+      const [appointment] = await db().transaction(async (tx) => {
+        // The exclusion check runs after the new row is already in the GiST
+        // index, so two conflicting inserts can each wait on the other and
+        // deadlock, which Postgres only notices after deadlock_timeout (1s).
+        // Queueing bookings per practitioner keeps contention to a few
+        // milliseconds; the constraint still decides who gets the slot.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${req.practitionerId}, 0))`);
+        return tx
+          .insert(appointments)
+          .values({ ...values, reference: newReference() })
+          .returning();
+      });
       log.info("appointment booked", { clinic: clinic.slug, reference: appointment!.reference, attempt });
       return { ok: true, appointment: appointment!, duplicate: false };
     } catch (err) {
@@ -209,11 +224,8 @@ export async function createBooking(clinic: Clinic, req: BookingRequest, now = n
       }
 
       if (code === "23P01") {
-        // Our own double-submit can lose the race to itself.
-        const first = await findByRequestId(clinic.id, req.requestId);
-        if (first) return { ok: true, appointment: first, duplicate: true };
         log.info("slot taken during booking", { clinic: clinic.slug, practitionerId: req.practitionerId });
-        return { ok: false, reason: "taken" };
+        return takenUnlessDuplicate();
       }
       throw err;
     }

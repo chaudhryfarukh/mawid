@@ -140,6 +140,7 @@ The tests that matter most:
 
 **Rate limits in Postgres.**
 - Public booking is limited per client address (10 submissions in 10 minutes, valid or not) and per normalised phone number (5 an hour). The phone limit stops one name filling a diary from many addresses.
+- Staff sign-in counts failures only: 30 per address and 10 per email in 15 minutes, checked before the password is verified. Unknown emails are limited the same way, so the lockout message reveals nothing. The cost is that someone who knows a staff email can lock it out for 15 minutes.
 - Counters are fixed windows in a `rate_limits` table, bumped with one `INSERT ... ON CONFLICT DO UPDATE`, so twelve concurrent requests cannot slip past a limit of three. Keys are stored as an HMAC under `APP_SECRET`, never as raw addresses or numbers. Day-old windows are deleted whenever a new window opens.
 - In-process memory would be faster but resets on deploy and splits the count across instances. Redis would be the next step if something hit on every page view needed limiting.
 - A fixed window lets a client fit up to twice the limit across a boundary. A sliding log would be exact at the cost of a row per request.
@@ -158,7 +159,7 @@ The tests that matter most:
 ## Known limitations
 
 - No email or SMS. The confirmation lives on the patient's link page only.
-- No rate limiting on staff sign-in, and no Content-Security-Policy yet. The other security headers are set.
+- No Content-Security-Policy yet. The other security headers are set.
 - Rate limits key on the client address, which is only trustworthy behind a proxy that sets `X-Forwarded-For` (see `PROXY_HOPS`).
 - Time off added after a booking does not flag or cancel that booking. The database prevents overlapping appointments, not appointments that overlap time off.
 - Working hours cannot cross midnight, and the hours form offers two windows per day.
@@ -173,7 +174,7 @@ The tests that matter most:
 - Email reminders, then SMS through a provider.
 - "Any available practitioner" booking.
 - Row-level security as a second layer of tenant isolation.
-- Rate limiting on sign-in, and a CSP.
+- A Content-Security-Policy with per-request nonces.
 - Build and smoke-test the Docker image in CI.
 
 ## License

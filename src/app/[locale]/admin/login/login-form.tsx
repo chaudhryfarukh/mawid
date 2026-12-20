@@ -10,12 +10,12 @@ export function LoginForm({
   labels,
 }: {
   action: (state: FormState, form: FormData) => Promise<FormState>;
-  labels: { email: string; password: string; submit: string; submitting: string; badCredentials: string };
+  labels: { email: string; password: string; submit: string; submitting: string; errors: Record<string, string> };
 }) {
   const [state, formAction] = useActionState(action, {});
   return (
     <form action={formAction} className="space-y-4">
-      {state.error && <Alert tone="error">{labels.badCredentials}</Alert>}
+      {state.error && <Alert tone="error">{labels.errors[state.error] ?? labels.errors.badCredentials}</Alert>}
       <Field id="email" label={labels.email}>
         {(aria) => (
           <input {...aria} name="email" type="email" autoComplete="username" dir="ltr" required className={`${inputClass} rtl:text-right`} />

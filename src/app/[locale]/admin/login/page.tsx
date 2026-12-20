@@ -30,7 +30,7 @@ export default async function LoginPage() {
               password: m.admin.password,
               submit: m.admin.signIn,
               submitting: m.admin.signingIn,
-              badCredentials: m.admin.badCredentials,
+              errors: { badCredentials: m.admin.badCredentials, tooManyAttempts: m.admin.tooManyAttempts },
             }}
           />
         </div>

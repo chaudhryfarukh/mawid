@@ -34,6 +34,27 @@ test("front-desk staff cannot reach owner settings", async ({ page }) => {
   await expect(page).toHaveURL(/\/en\/admin$/);
 });
 
+test("repeated failed sign-ins for one email are refused for a while", async ({ page }) => {
+  // An address nobody uses, so the lockout can't spill into other tests.
+  const password = page.locator("input[name=password]");
+  const attempt = async () => {
+    await page.locator("input[name=email]").fill("nobody@larchmere-physio.example");
+    await password.fill("not-the-password");
+    await Promise.all([page.waitForResponse((r) => r.request().method() === "POST"), page.locator("button[type=submit]").click()]);
+    // React resets the form once the action settles; filling before that would be wiped.
+    await expect(password).toHaveValue("");
+  };
+  // Next's route announcer is also an alert; the form's own is inside the form.
+  const alert = page.locator("form [role=alert]");
+  await page.goto("/en/admin/login");
+  for (let i = 0; i < 10; i++) {
+    await attempt();
+    await expect(alert).toHaveText("That email and password don't match an account.");
+  }
+  await attempt();
+  await expect(alert).toHaveText(/Too many failed sign-ins/);
+});
+
 test("signing out ends the session", async ({ page }) => {
   await signIn(page, "owner@larchmere-physio.example");
   await page.getByRole("button", { name: "Sign out" }).click();

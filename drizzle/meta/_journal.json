@@ -43,6 +43,13 @@
       "when": 1797778254564,
       "tag": "0005_attendance",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797778923963,
+      "tag": "0006_audit_log",
+      "breakpoints": true
     }
   ]
 }

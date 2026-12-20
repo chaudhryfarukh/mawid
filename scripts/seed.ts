@@ -379,7 +379,7 @@ const passwordHash = await hashPassword(DEMO_PASSWORD);
 try {
   await db().execute(sql`
     truncate table appointments, time_off, working_hours, practitioner_services,
-      services, practitioners, sessions, staff, clinics, rate_limits restart identity cascade
+      services, practitioners, audit_log, sessions, staff, clinics, rate_limits restart identity cascade
   `);
   await seedClinic(riyadh, passwordHash, now, seeded(2026));
   await seedClinic(toronto, passwordHash, now, seeded(416));

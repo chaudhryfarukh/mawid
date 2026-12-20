@@ -255,6 +255,29 @@ export const en = {
     maxAdvance: "Booking horizon (days)",
     maxAdvanceHint: "How many days ahead patients can book.",
   },
+  activity: {
+    title: "Recent activity",
+    intro: "Changes made by staff, and by patients through their links, newest first.",
+    none: "Nothing recorded yet.",
+    when: "When",
+    who: "Who",
+    what: "What",
+    patient: "Patient, through their link",
+    wholeClinic: "the whole clinic",
+    actions: {
+      "appointment.cancelled": "Cancelled appointment {reference}",
+      "appointment.rescheduled": "Moved appointment {reference} from {from} to {to}",
+      "appointment.status_changed": "Set appointment {reference} to {status}",
+      "service.created": "Added the service {name}",
+      "service.updated": "Updated the service {name}",
+      "practitioner.created": "Added {name} to practitioners",
+      "practitioner.updated": "Updated {name}",
+      "hours.replaced": "Changed working hours for {name}",
+      "time_off.added": "Added time off for {name}, {from} to {to}",
+      "time_off.removed": "Removed time off for {name}, {from} to {to}",
+      "booking_rules.updated": "Changed booking rules",
+    },
+  },
 };
 
 export type Messages = typeof en;

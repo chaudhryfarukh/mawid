@@ -156,6 +156,13 @@ The tests that matter most:
 - The address comes from `X-Forwarded-For`, read `PROXY_HOPS` entries from the right. Without a proxy in front, a client can send its own header and choose its key.
 - The booking form also carries a honeypot input, off screen, out of the tab order and hidden from assistive tech. A submission that fills it is refused.
 
+**The audit log is written in the same transaction as the change.**
+- Cancellations, moves, attendance, and edits to services, practitioners, hours, time off and booking rules each append a row to `audit_log` inside the transaction that made the change. If the entry cannot be written, the change rolls back, so the log neither misses a change nor records one that did not happen.
+- Entries store the actor's name and the names involved in both languages, not only ids, so they still read correctly after a practitioner is renamed or a staff account is deleted.
+- Patients have no account, so their entries say they acted through their link.
+- New bookings are not logged; the appointment row already records when it was made.
+- The owner sees the latest 50 entries under Settings.
+
 **Staff sessions.**
 - The cookie holds a random 32-byte token (httpOnly, SameSite=Lax). The database stores only its SHA-256, so a leaked table does not hand out live sessions.
 - Passwords use argon2id with OWASP's minimum parameters.
@@ -176,6 +183,7 @@ The tests that matter most:
 - Staff emails are unique across the whole system, so one person cannot work at two clinics with the same address.
 - In production the session cookie is `Secure`, so the app must be served over HTTPS (browsers exempt `localhost`).
 - Staff-entered text, such as time-off reasons, is shown as typed and not translated.
+- Settings shows the latest 50 audit entries. Older ones are kept but cannot be searched or paged through yet.
 - CI does not build the Docker image yet.
 
 ## Roadmap

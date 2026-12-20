@@ -6,6 +6,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -250,6 +251,32 @@ export const appointments = pgTable(
       foreignColumns: [services.clinicId, services.id],
     }),
   ],
+);
+
+export const auditActorKind = pgEnum("audit_actor_kind", ["staff", "patient"]);
+
+/**
+ * Who changed what, written in the same transaction as the change itself.
+ * The actor's name is copied in so an entry still reads correctly after the
+ * account is renamed or removed; details hold what the action needs to be
+ * described later (names in both languages, times as ISO instants).
+ */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clinicId: uuid("clinic_id")
+      .notNull()
+      .references(() => clinics.id, { onDelete: "cascade" }),
+    actorKind: auditActorKind("actor_kind").notNull(),
+    staffId: uuid("staff_id").references(() => staff.id, { onDelete: "set null" }),
+    actorName: text("actor_name").notNull(),
+    action: text("action").notNull(),
+    subjectId: uuid("subject_id"),
+    details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),
+    ...timestamps,
+  },
+  (t) => [index("audit_log_clinic_created_idx").on(t.clinicId, t.createdAt.desc())],
 );
 
 /**

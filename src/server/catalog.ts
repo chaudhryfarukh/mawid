@@ -1,7 +1,8 @@
 import "server-only";
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import type { WorkingWindow } from "@/lib/availability";
-import { db } from "./db";
+import { audit, type Actor, type Names } from "./audit";
+import { db, type Database, type Transaction } from "./db";
 import { clinics, practitioners, practitionerServices, services, timeOff, workingHours } from "./schema";
 
 /*
@@ -24,22 +25,31 @@ export interface ServiceInput {
   active: boolean;
 }
 
-export async function createService(clinicId: string, input: ServiceInput) {
-  const [row] = await db()
-    .insert(services)
-    .values({ clinicId, ...input })
-    .returning();
-  return row!;
+const names = (row: { nameEn: string; nameAr: string }): Names => ({ en: row.nameEn, ar: row.nameAr });
+
+export async function createService(clinicId: string, input: ServiceInput, actor: Actor) {
+  return db().transaction(async (tx) => {
+    const [row] = await tx
+      .insert(services)
+      .values({ clinicId, ...input })
+      .returning();
+    await audit(tx, clinicId, actor, row!.id, { action: "service.created", details: { name: names(row!) } });
+    return row!;
+  });
 }
 
 /** Returns false if the service does not belong to this clinic. */
-export async function updateService(clinicId: string, serviceId: string, input: ServiceInput): Promise<boolean> {
-  const rows = await db()
-    .update(services)
-    .set(input)
-    .where(and(eq(services.clinicId, clinicId), eq(services.id, serviceId)))
-    .returning({ id: services.id });
-  return rows.length > 0;
+export async function updateService(clinicId: string, serviceId: string, input: ServiceInput, actor: Actor): Promise<boolean> {
+  return db().transaction(async (tx) => {
+    const rows = await tx
+      .update(services)
+      .set(input)
+      .where(and(eq(services.clinicId, clinicId), eq(services.id, serviceId)))
+      .returning({ id: services.id });
+    if (rows.length === 0) return false;
+    await audit(tx, clinicId, actor, serviceId, { action: "service.updated", details: { name: names(input) } });
+    return true;
+  });
 }
 
 export async function listPractitioners(clinicId: string) {
@@ -106,6 +116,7 @@ export async function savePractitioner(
   clinicId: string,
   practitionerId: string | null,
   input: PractitionerInput,
+  actor: Actor,
 ): Promise<string | null> {
   const { serviceIds, ...fields } = input;
   // The composite FK would reject foreign ids anyway; filtering first turns
@@ -137,6 +148,10 @@ export async function savePractitioner(
         .insert(practitionerServices)
         .values(allowed.map((serviceId) => ({ clinicId, practitionerId: id!, serviceId })));
     }
+    await audit(tx, clinicId, actor, id, {
+      action: practitionerId ? "practitioner.updated" : "practitioner.created",
+      details: { name: names(fields) },
+    });
     return id;
   });
 }
@@ -146,10 +161,11 @@ export async function replaceWorkingHours(
   clinicId: string,
   practitionerId: string,
   windows: readonly WorkingWindow[],
+  actor: Actor,
 ): Promise<boolean> {
   return db().transaction(async (tx) => {
     const [owner] = await tx
-      .select({ id: practitioners.id })
+      .select({ id: practitioners.id, nameEn: practitioners.nameEn, nameAr: practitioners.nameAr })
       .from(practitioners)
       .where(and(eq(practitioners.clinicId, clinicId), eq(practitioners.id, practitionerId)))
       .for("update");
@@ -163,6 +179,7 @@ export async function replaceWorkingHours(
         windows.map((w) => ({ clinicId, practitionerId, weekday: w.weekday, startTime: w.start, endTime: w.end })),
       );
     }
+    await audit(tx, clinicId, actor, practitionerId, { action: "hours.replaced", details: { practitioner: names(owner) } });
     return true;
   });
 }
@@ -188,29 +205,55 @@ export interface TimeOffInput {
   reason: string;
 }
 
-/** Returns null if the practitioner belongs to another clinic. */
-export async function addTimeOff(clinicId: string, input: TimeOffInput): Promise<string | null> {
-  if (input.practitionerId) {
-    const [owner] = await db()
-      .select({ id: practitioners.id })
-      .from(practitioners)
-      .where(and(eq(practitioners.clinicId, clinicId), eq(practitioners.id, input.practitionerId)))
-      .limit(1);
-    if (!owner) return null;
-  }
-  const [row] = await db()
-    .insert(timeOff)
-    .values({ clinicId, ...input })
-    .returning({ id: timeOff.id });
-  return row!.id;
+async function practitionerNames(
+  exec: Database | Transaction,
+  clinicId: string,
+  practitionerId: string | null,
+): Promise<Names | null | undefined> {
+  if (!practitionerId) return null;
+  const [row] = await exec
+    .select({ nameEn: practitioners.nameEn, nameAr: practitioners.nameAr })
+    .from(practitioners)
+    .where(and(eq(practitioners.clinicId, clinicId), eq(practitioners.id, practitionerId)))
+    .limit(1);
+  return row ? names(row) : undefined;
 }
 
-export async function deleteTimeOff(clinicId: string, timeOffId: string): Promise<boolean> {
-  const rows = await db()
-    .delete(timeOff)
-    .where(and(eq(timeOff.clinicId, clinicId), eq(timeOff.id, timeOffId)))
-    .returning({ id: timeOff.id });
-  return rows.length > 0;
+/** Returns null if the practitioner belongs to another clinic. */
+export async function addTimeOff(clinicId: string, input: TimeOffInput, actor: Actor): Promise<string | null> {
+  const practitioner = await practitionerNames(db(), clinicId, input.practitionerId);
+  if (practitioner === undefined) return null;
+  return db().transaction(async (tx) => {
+    const [row] = await tx
+      .insert(timeOff)
+      .values({ clinicId, ...input })
+      .returning({ id: timeOff.id });
+    await audit(tx, clinicId, actor, row!.id, {
+      action: "time_off.added",
+      details: { practitioner, from: input.startsAt.toISOString(), to: input.endsAt.toISOString(), reason: input.reason },
+    });
+    return row!.id;
+  });
+}
+
+export async function deleteTimeOff(clinicId: string, timeOffId: string, actor: Actor): Promise<boolean> {
+  return db().transaction(async (tx) => {
+    const [row] = await tx
+      .delete(timeOff)
+      .where(and(eq(timeOff.clinicId, clinicId), eq(timeOff.id, timeOffId)))
+      .returning();
+    if (!row) return false;
+    await audit(tx, clinicId, actor, timeOffId, {
+      action: "time_off.removed",
+      details: {
+        practitioner: (await practitionerNames(tx, clinicId, row.practitionerId)) ?? null,
+        from: row.startsAt.toISOString(),
+        to: row.endsAt.toISOString(),
+        reason: row.reason,
+      },
+    });
+    return true;
+  });
 }
 
 export interface BookingRulesInput {
@@ -219,6 +262,9 @@ export interface BookingRulesInput {
   maxAdvanceDays: number;
 }
 
-export async function updateBookingRules(clinicId: string, input: BookingRulesInput): Promise<void> {
-  await db().update(clinics).set(input).where(eq(clinics.id, clinicId));
+export async function updateBookingRules(clinicId: string, input: BookingRulesInput, actor: Actor): Promise<void> {
+  await db().transaction(async (tx) => {
+    await tx.update(clinics).set(input).where(eq(clinics.id, clinicId));
+    await audit(tx, clinicId, actor, null, { action: "booking_rules.updated", details: { ...input } });
+  });
 }

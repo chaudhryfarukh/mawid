@@ -101,3 +101,15 @@ test("an invalid phone number is explained next to the field", async ({ page }) 
   await expect(page.getByLabel("رقم الجوال")).toHaveAttribute("aria-invalid", "true");
   await expect(page.getByText("أدخل رقم جوال صحيحًا")).toBeVisible();
 });
+
+test("a submission with the hidden honeypot field filled in is not booked", async ({ page }) => {
+  await openSaraConsultation(page);
+  await page.locator("label:has(input[name=start])").first().click();
+  await fillPatient(page, "بوت", "0521234999");
+  // Off screen and out of the tab order, so only something filling every input finds it.
+  await page.locator("input[name=mw_extra]").fill("https://spam.example", { force: true });
+  await page.getByRole("button", { name: "تأكيد الحجز" }).click();
+
+  await expect(page.getByRole("alert").filter({ hasText: "حدث خطأ ما" })).toBeVisible();
+  await expect(page).not.toHaveURL(/\/a\//);
+});

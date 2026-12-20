@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { Locale } from "@/i18n/config";
 import { clientAddress } from "@/lib/rate-limit";
 import { signAppointmentToken, verifyAppointmentToken } from "@/lib/tokens";
-import { bookingSchema, fieldErrors } from "@/lib/validation";
+import { bookingSchema, fieldErrors, HONEYPOT_FIELD } from "@/lib/validation";
 import { cancelAppointment, createBooking, rescheduleAppointment } from "@/server/booking";
 import { findClinicBySlug } from "@/server/clinics";
 import { env } from "@/server/env";
@@ -16,7 +16,7 @@ import { consume, limits } from "@/server/limits";
 import { log } from "@/server/log";
 
 export interface BookingFormState {
-  error?: "taken" | "unavailable" | "notFound" | "pickTime" | "rateLimited";
+  error?: "taken" | "unavailable" | "notFound" | "pickTime" | "rateLimited" | "generic";
   fields?: Record<string, string>;
   /** Echoed back so a failed submit doesn't wipe what the patient typed. */
   values?: { patientName: string; patientPhone: string; patientEmail: string; start: string };
@@ -30,6 +30,11 @@ const text = (form: FormData, key: string) => {
 export async function book(locale: Locale, slug: string, _prev: BookingFormState, form: FormData): Promise<BookingFormState> {
   const clinic = await findClinicBySlug(slug);
   if (!clinic) return { error: "notFound" };
+
+  if (text(form, HONEYPOT_FIELD)) {
+    log.warn("booking honeypot filled", { clinic: slug });
+    return { error: "generic" };
+  }
 
   // Counted before validation, so hammering the form with junk is limited too.
   const address = clientAddress((await headers()).get("x-forwarded-for"), env().PROXY_HOPS);

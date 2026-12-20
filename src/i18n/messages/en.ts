@@ -67,6 +67,7 @@ export const en = {
     unavailable: "That time is no longer available. Please pick another.",
     notFound: "That service or practitioner is no longer available.",
     rateLimited: "Too many booking attempts. Please wait a few minutes and try again, or call the clinic.",
+    honeypot: "Leave this field empty",
   },
   appointment: {
     bookedTitle: "You're booked",

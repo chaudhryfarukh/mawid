@@ -94,12 +94,12 @@ export default async function WeekPage({ searchParams }: PageProps<"/[locale]/ad
                   header: (
                     <Link
                       href={`${base}?date=${d.date}`}
-                      aria-label={formatDay(d.date, locale)}
                       aria-current={d.date === today ? "date" : undefined}
                       className="flex items-baseline gap-1.5 hover:underline aria-[current=date]:text-brand-700"
                     >
-                      <span className="font-normal text-muted">{parts.weekday}</span>
-                      <span className="tabular-nums">{parts.day}</span>
+                      <span className="font-normal text-muted">{parts.weekday}</span>{" "}
+                      <span className="tabular-nums">{parts.day}</span>{" "}
+                      <span className="sr-only">{parts.month}</span>
                     </Link>
                   ),
                 };

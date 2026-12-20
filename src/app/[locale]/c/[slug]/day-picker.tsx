@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ChevronBack, ChevronForward } from "@/components/icons";
 import type { Locale } from "@/i18n/config";
-import { dayParts, formatDay, formatNumber, formatTime, plural } from "@/i18n/format";
+import { dayParts, formatNumber, formatTime, plural } from "@/i18n/format";
 import type { Messages } from "@/i18n/messages";
 import { bookingWindow, type BookingRules, type DayAvailability } from "@/lib/availability";
 import { addDays, instantToCivil, isCivilDate, type CivilDate } from "@/lib/time";
@@ -108,11 +108,13 @@ function DayChip({
   href: string;
 }) {
   const parts = dayParts(date, locale);
-  const label = `${formatDay(date, locale)}: ${plural(m.booking.freeTimes, count, locale)}`;
+  // The name starts with the text on the chip, so voice control users can say what they see.
+  const label = `${parts.weekday} ${parts.day} ${parts.month}: ${plural(m.booking.freeTimes, count, locale)}`;
+  // The spaces don't render between flex items, but keep the text readable as "Sun 20 Dec" outside the layout.
   const body = (
     <>
-      <span className="text-xs">{parts.weekday}</span>
-      <span className="text-lg font-semibold tabular-nums">{parts.day}</span>
+      <span className="text-xs">{parts.weekday}</span>{" "}
+      <span className="text-lg font-semibold tabular-nums">{parts.day}</span>{" "}
       <span className="text-xs">{parts.month}</span>
     </>
   );

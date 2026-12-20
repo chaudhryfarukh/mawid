@@ -163,6 +163,13 @@ The tests that matter most:
 - New bookings are not logged; the appointment row already records when it was made.
 - The owner sees the latest 50 entries under Settings.
 
+**CSV export for the owner.**
+- Settings offers every appointment starting in a date range, up to 366 days, as CSV. Days are clinic-local, so a clinic east of UTC does not lose its mornings to the previous UTC day.
+- Dates and times are written as `2026-03-19` and `14:30` in clinic time, which spreadsheets parse, with headers and names in the owner's language.
+- The file starts with a UTF-8 byte order mark, without which Excel shows Arabic as mojibake.
+- Free text, such as names and emails, that starts with `=`, `+`, `-` or `@` gets a leading apostrophe, so a name like `=HYPERLINK(...)` stays text instead of becoming a live formula. Phone numbers use the spaced international format, which spreadsheets keep as text.
+- Each export is written to the audit log with its range and row count before the file is sent.
+
 **Staff sessions.**
 - The cookie holds a random 32-byte token (httpOnly, SameSite=Lax). The database stores only its SHA-256, so a leaked table does not hand out live sessions.
 - Passwords use argon2id with OWASP's minimum parameters.

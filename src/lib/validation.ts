@@ -2,7 +2,7 @@ import type { CountryCode } from "libphonenumber-js";
 import { z } from "zod";
 import { toMinor } from "./money";
 import { toE164 } from "./phone";
-import { isCivilDate, isWallTime, wallTimeToMinutes } from "./time";
+import { daysBetween, isCivilDate, isWallTime, wallTimeToMinutes } from "./time";
 
 /*
  * Form schemas shared by server actions. Error messages are message keys,
@@ -126,6 +126,13 @@ export const timeOffSchema = z
     message: "endBeforeStart",
     path: ["endDate"],
   });
+
+/** Longest export, in days counted inclusively. Keeps one request's work bounded. */
+export const MAX_EXPORT_DAYS = 366;
+
+export const exportRangeSchema = z
+  .object({ from: civilDate, to: civilDate })
+  .refine((v) => v.to >= v.from && daysBetween(v.from, v.to) < MAX_EXPORT_DAYS, { message: "invalidRange", path: ["to"] });
 
 /** Field name to message key, for rendering next to inputs. */
 export function fieldErrors(error: z.ZodError): Record<string, string> {

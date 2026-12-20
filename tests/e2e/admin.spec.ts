@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { addDays, todayIn, weekdayOf } from "../../src/lib/time";
 import { signIn } from "./helpers";
@@ -93,4 +94,34 @@ test("the owner sees front-desk changes under recent activity in settings", asyn
   await expect(rows.nth(1)).toContainText("Majed Al-Otaibi");
   await expect(rows.nth(1)).toContainText("Removed time off for Dr. Faisal Al-Harbi");
   await expect(rows.nth(2)).toContainText("Added time off for Dr. Faisal Al-Harbi");
+});
+
+test("the owner downloads a month of appointments as a spreadsheet", async ({ page }) => {
+  await signIn(page, "owner@bustan-dental.example");
+  await page.goto("/en/admin/settings");
+  const download = page.waitForEvent("download");
+  await page.getByRole("region", { name: "Export appointments" }).getByRole("button", { name: "Download CSV" }).click();
+  const file = await download;
+
+  expect(file.suggestedFilename()).toMatch(/^appointments-bustan-dental-\d{4}-\d{2}-01-to-\d{4}-\d{2}-\d{2}\.csv$/);
+  const csv = await readFile(await file.path(), "utf8");
+  expect(csv.charCodeAt(0)).toBe(0xfeff);
+  const [header, ...rows] = csv.slice(1).trimEnd().split("\r\n");
+  expect(header).toBe("Reference,Date,Start,End,Status,Service,Practitioner,Patient,Phone,Email,Booked at");
+  expect(rows.length).toBeGreaterThan(0);
+
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Recent activity" }).getByRole("row").nth(1)).toContainText(
+    `Exported appointments for`,
+  );
+});
+
+test("only the owner can export appointments", async ({ page }) => {
+  const url = "/en/admin/export?from=2026-01-01&to=2026-01-31";
+  const signedOut = await page.request.get(url, { maxRedirects: 0 });
+  expect(signedOut.status()).toBe(307);
+  expect(signedOut.headers()["location"]).toMatch(/\/en\/admin\/login$/);
+
+  await signIn(page, "reception@bustan-dental.example");
+  expect((await page.request.get(url)).status()).toBe(403);
 });

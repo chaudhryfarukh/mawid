@@ -190,6 +190,7 @@ async function Availability({
                 submitting: m.booking.submitting,
                 errors: {
                   ...m.errors,
+                  rateLimited: m.booking.rateLimited,
                   taken: m.booking.taken,
                   unavailable: m.booking.unavailable,
                   notFound: m.booking.notFound,

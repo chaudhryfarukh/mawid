@@ -4,6 +4,8 @@ const schema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   APP_SECRET: z.string().min(32, "APP_SECRET must be at least 32 characters"),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+  /** Reverse proxies in front of the app that append to X-Forwarded-For. */
+  PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
 });
 
